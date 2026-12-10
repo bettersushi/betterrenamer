@@ -28,6 +28,7 @@ import BetterRenamerModal from '../components/BetterRenamerModal'
 import CbDot from '../components/CbDot'
 import BatchOpsModal from '../components/BatchOpsModal'
 import GifConvertModal from '../components/GifConvertModal'
+import VideoThumbPickerModal from '../components/VideoThumbPickerModal'
 import { isMp4 } from '../videoToGif'
 import { needsVideoThumbnail, isVideo } from '../videoThumbnail'
 import RulesModal from '../components/RulesModal'
@@ -531,6 +532,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
     setAutoVideoThumbs(v => { localStorage.setItem('br_auto_video_thumbs', v ? '0' : '1'); return !v })
   }, [])
   const autoThumbAttempted = useRef(new Set())
+  const [thumbPickerFile, setThumbPickerFile] = useState(null)
   const enqueueVideoToGif = useCallback((source, settings) => {
     const base = {
       type: 'videoToGif', status: 'pending', mode: 'GIF', settings,
@@ -2099,8 +2101,8 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
             onDelete: handleDelete,
             onFolderJump: handleFolderJump,
             onVideoToGif: (photo) => setGifConvertSource({ files: [photo] }),
-            onVideoThumb: isVideo(contextMenu.photo) ? (photo) => enqueueVideoThumbs({ files: [photo] }) : undefined,
-            videoThumbLabel: needsVideoThumbnail(contextMenu.photo, brokenThumbs) && !localThumbs[contextMenu.photo.id] ? 'Genera anteprima' : 'Rigenera anteprima',
+            onVideoThumb: isVideo(contextMenu.photo) ? (photo) => setThumbPickerFile(photo) : undefined,
+            videoThumbLabel: 'Anteprima video…',
           }}
         />
       )}
@@ -2399,6 +2401,18 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
           initialFolder={renameMegaModalFolder}
           initialFolders={renameMegaModalFolders}
           onClose={() => { setShowRenameMegaModal(false); setRenameMegaModalFolder(null); setRenameMegaModalFolders(null) }}
+        />
+      )}
+      {thumbPickerFile && (
+        <VideoThumbPickerModal
+          file={thumbPickerFile}
+          auth={auth}
+          onClose={() => setThumbPickerFile(null)}
+          onQuick={() => { enqueueVideoThumbs({ files: [thumbPickerFile] }); setThumbPickerFile(null) }}
+          onSaved={(id, url) => {
+            setLocalThumbs(t => ({ ...t, [id]: url }))
+            setThumbPickerFile(null)
+          }}
         />
       )}
       {gifConvertSource && (
