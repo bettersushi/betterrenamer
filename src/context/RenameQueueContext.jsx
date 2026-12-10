@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useRef, useCallback, useEffect } from 'react'
-import { listFiles, listFilesRecursive, getOrCreateFolder, moveFile, renameFile, listSubfolders, patchFileMetadata, trashFile } from '../drive'
+import { listFiles, listFilesRecursive, getOrCreateFolder, moveFile, renameFile, listSubfolders, patchFileMetadata, trashFile, getFolderInfo, downloadFileBlob, uploadFile } from '../drive'
+import { isMp4, isTooLongForGif, gifNameFor, convertMp4ToGif } from '../videoToGif'
 import { saveSession } from '../logs'
 import {
   MAX_PARALLEL, nextJobId,
@@ -54,6 +55,7 @@ export function RenameQueueProvider({ auth, onTokenRefresh, children }) {
       // Save only config needed to re-run — no preview/entries to avoid quota issues
       const toSave = queueRef.current
         .filter(j => j.status === 'queued' || j.status === 'pending' || j.status === 'running' || j.status === 'interrupted')
+        .filter(j => j.type !== 'videoToGif') // non ripristinabile: il ripristino rilancia la logica di rename
         .map(j => ({
           id: j.id,
           rootFolderId: j.rootFolderId,
@@ -347,6 +349,92 @@ export function RenameQueueProvider({ auth, onTokenRefresh, children }) {
           ? `${fixed} cartelle esaminate, ${moved} file spostati, ${moveFailures} falliti (cartelle non cancellate)`
           : `${fixed} cartelle risolte, ${moved} file spostati`
         updateJob(job.id, { status: 'done', entries: fixEntries, progress: { current: fixed, total: fixed, currentFile: '', phase } })
+      } else if (job.type === 'videoToGif') {
+        // Converte MP4 brevi in GIF e le carica in "<base> Gif". L'MP4 originale non viene toccato.
+        let token = auth.accessToken
+        // Riprova una volta dopo refresh se la chiamata fallisce per token scaduto
+        const withAuth = async (fn) => {
+          try { return await fn(token) } catch (err) {
+            if (err.status === 401) {
+              const t = await refreshToken()
+              if (t) { token = t; return await fn(token) }
+            }
+            throw err
+          }
+        }
+
+        // Raccoglie i file: selezione esplicita oppure cartella (ricorsiva)
+        let files = job.files || []
+        if (job.folderId) {
+          updateJob(job.id, { progress: { current: 0, total: 0, currentFile: '', phase: 'Cerco i video...' } })
+          const groups = await withAuth(t => listFilesRecursive(t, job.folderId, job.folderName, true))
+          files = groups
+            .filter(g => !/ Gif$/.test(g.folderName))
+            .flatMap(g => g.files.map(f => ({ ...f, parentId: g.folderId })))
+        }
+        files = files.filter(isMp4)
+
+        const total = files.length
+        const gifEntries = []
+        const folderInfoCache = {}
+        const destCache = {}
+        const getInfo = async (id) => {
+          if (!folderInfoCache[id]) folderInfoCache[id] = await withAuth(t => getFolderInfo(t, id))
+          return folderInfoCache[id]
+        }
+        // Video in "X Vid" → GIF nella cartella sorella "X Gif"; altrimenti "<cartella> Gif" dentro la cartella
+        const getDestFolder = async (parentId) => {
+          if (destCache[parentId]) return destCache[parentId]
+          const info = await getInfo(parentId)
+          const isVidFolder = / Vid$/.test(info.name)
+          const base = baseFolderName(info.name)
+          const destParent = isVidFolder && info.parents?.[0] ? info.parents[0] : parentId
+          const dest = await withAuth(t => getOrCreateFolder(t, `${base} Gif`, destParent))
+          destCache[parentId] = dest
+          return dest
+        }
+
+        let created = 0, skipped = 0, failed = 0
+        for (let i = 0; i < files.length; i++) {
+          const f = files[i]
+          const current = i + 1
+          if (isTooLongForGif(f)) {
+            skipped++
+            gifEntries.push({ oldName: f.name, success: true, skipped: true, error: 'oltre 30s' })
+            updateJob(job.id, { progress: { current, total, currentFile: f.name, phase: 'Saltato (oltre 30s)' } })
+            continue
+          }
+          try {
+            const parentId = f.parentId || f.parents?.[0]
+            if (!parentId) throw new Error('Cartella del video non trovata')
+            updateJob(job.id, { progress: { current: i, total, currentFile: f.name, phase: 'Scarico' } })
+            const blob = await withAuth(t => downloadFileBlob(t, f.id))
+            let lastPct = -1
+            const gif = await convertMp4ToGif(blob, job.settings, (p) => {
+              const pct = Math.round(p * 100)
+              if (pct !== lastPct && pct % 5 === 0) {
+                lastPct = pct
+                updateJob(job.id, { progress: { current: i, total, currentFile: f.name, phase: `Converto ${pct}%` } })
+              }
+            })
+            const dest = await getDestFolder(parentId)
+            updateJob(job.id, { progress: { current: i, total, currentFile: f.name, phase: `Carico → ${dest.name}` } })
+            const newName = gifNameFor(f.name)
+            await withAuth(t => uploadFile(t, gif, newName, 'image/gif', dest.id))
+            created++
+            gifEntries.push({ oldName: f.name, newName, folderName: dest.name, success: true })
+          } catch (err) {
+            failed++
+            gifEntries.push({ oldName: f.name, success: false, error: err.message })
+          }
+          updateJob(job.id, { entries: [...gifEntries], progress: { current, total, currentFile: f.name, phase: 'Converto' } })
+        }
+
+        const parts = [`${created} GIF create`]
+        if (skipped) parts.push(`${skipped} saltati (oltre 30s)`)
+        if (failed) parts.push(`${failed} errori`)
+        if (total === 0) parts.splice(0, parts.length, 'Nessun MP4 trovato')
+        updateJob(job.id, { status: 'done', entries: gifEntries, progress: { current: total, total, currentFile: '', phase: parts.join(', ') } })
       }
     } catch (err) {
       if (err.status === 401 && !retried) {
@@ -369,7 +457,7 @@ export function RenameQueueProvider({ auth, onTokenRefresh, children }) {
     while (runningCount.current < MAX_PARALLEL) {
       const next = queueRef.current.find(j => j.status === 'pending')
       if (!next) break
-      if (next.type === 'colorByKeyword' || next.type === 'colorAllSubfolders' || next.type === 'normalizeNames' || next.type === 'fixNestedMediaFolders') {
+      if (next.type === 'colorByKeyword' || next.type === 'colorAllSubfolders' || next.type === 'normalizeNames' || next.type === 'fixNestedMediaFolders' || next.type === 'videoToGif') {
         processBatchOp(next)
       } else {
         processJob(next)

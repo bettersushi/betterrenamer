@@ -27,6 +27,8 @@ import MacroToolsMenu from '../components/MacroToolsMenu'
 import BetterRenamerModal from '../components/BetterRenamerModal'
 import CbDot from '../components/CbDot'
 import BatchOpsModal from '../components/BatchOpsModal'
+import GifConvertModal from '../components/GifConvertModal'
+import { isMp4 } from '../videoToGif'
 import RulesModal from '../components/RulesModal'
 
 import StatusModal from '../components/StatusModal'
@@ -471,6 +473,24 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   const [showBatchOps, setShowBatchOps] = useState(false)
   const [showRules, setShowRules] = useState(false)
   const { enqueueRaw } = useRenameQueue()
+  // Conversione MP4 → GIF in coda: { files } (selezione) oppure { folder } (cartella ricorsiva)
+  const [gifConvertSource, setGifConvertSource] = useState(null)
+  const enqueueVideoToGif = useCallback((source, settings) => {
+    const base = {
+      type: 'videoToGif', status: 'pending', mode: 'GIF', settings,
+      progress: { current: 0, total: source.files ? source.files.length : 0, currentFile: '', phase: '' },
+      entries: [],
+    }
+    if (source.files) {
+      enqueueRaw({
+        ...base,
+        rootFolderName: source.files.length === 1 ? source.files[0].name : `${source.files.length} video`,
+        files: source.files.map(f => ({ id: f.id, name: f.name, mimeType: f.mimeType, parents: f.parents, videoMediaMetadata: f.videoMediaMetadata })),
+      })
+    } else {
+      enqueueRaw({ ...base, rootFolderName: source.folder.name, folderId: source.folder.id, folderName: source.folder.name })
+    }
+  }, [enqueueRaw])
   const { rules, persistRules, rulesApplying, rulesApplyMessage, setRulesApplyMessage, handleApplyRulesNow } = useRenameRules(auth)
   const [croppingIds, setCroppingIds] = useState(new Set())
   const [cropDoneIds, setCropDoneIds] = useState(new Set())
@@ -2026,6 +2046,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
             onRename: (f) => setRenameFolder(f),
             onMove: (f) => setMovingFolder(f),
             onBetterRenamer: (f) => openBetterRenamerForFolder(f),
+            onVideoToGif: (f) => setGifConvertSource({ folder: { id: f.id, name: f.name } }),
             onColor: (f, hexColor) => handleColorFolder(f, hexColor),
             onDelete: async (f) => {
               if (!window.confirm(`Elimina la cartella "${f.name}"?`)) return
@@ -2151,6 +2172,11 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
               {selectedIds.size > 1 && (
                 <button className="bulk-btn" onClick={() => setBatchCropPhotos(results.filter(p => selectedIds.has(p.id)))} title="Crop multiplo">
                   <IconCrop /> Crop multiplo
+                </button>
+              )}
+              {results.some(p => selectedIds.has(p.id) && isMp4(p)) && (
+                <button className="bulk-btn" onClick={() => setGifConvertSource({ files: results.filter(p => selectedIds.has(p.id) && isMp4(p)) })} title="Converti gli MP4 selezionati in GIF">
+                  → GIF
                 </button>
               )}
               <button className="bulk-btn bulk-btn-danger" onClick={() => setBulkDeleteConfirm(true)} title="Elimina">
@@ -2287,6 +2313,16 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
           initialFolder={renameMegaModalFolder}
           initialFolders={renameMegaModalFolders}
           onClose={() => { setShowRenameMegaModal(false); setRenameMegaModalFolder(null); setRenameMegaModalFolders(null) }}
+        />
+      )}
+      {gifConvertSource && (
+        <GifConvertModal
+          source={gifConvertSource}
+          onClose={() => setGifConvertSource(null)}
+          onConfirm={(settings) => {
+            enqueueVideoToGif(gifConvertSource, settings)
+            setGifConvertSource(null)
+          }}
         />
       )}
       {showBatchOps && (

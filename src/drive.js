@@ -258,8 +258,30 @@ export const uploadFile = async (accessToken, blob, name, mimeType, parentId) =>
     'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',
     { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: form }
   )
+  if (response.status === 401) throw Object.assign(new Error('Upload su Drive fallito'), { status: 401 })
   if (!response.ok) throw new Error('Upload su Drive fallito')
   return response.json()
+}
+
+// Nome e cartella genitore di una cartella (o file): serve a trovare dove creare "<base> Gif"
+export const getFolderInfo = async (accessToken, folderId) => {
+  const params = new URLSearchParams({ fields: 'id,name,parents' })
+  const response = await fetch(`https://www.googleapis.com/drive/v3/files/${folderId}?${params}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  })
+  if (response.status === 401) throw Object.assign(new Error('Lettura cartella fallita'), { status: 401 })
+  if (!response.ok) throw new Error('Lettura cartella fallita')
+  return response.json()
+}
+
+// Scarica il contenuto binario di un file Drive
+export const downloadFileBlob = async (accessToken, fileId) => {
+  const response = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  })
+  if (response.status === 401) throw Object.assign(new Error('Download fallito'), { status: 401 })
+  if (!response.ok) throw new Error(`Download fallito (${response.status})`)
+  return response.blob()
 }
 
 export const listSubfolders = async (accessToken, parentId) => {
