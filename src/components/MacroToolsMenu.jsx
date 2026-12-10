@@ -16,7 +16,7 @@ const ITEMS = [
 // Pulsante header "macro funzioni": apre una tendina con le tre funzioni
 // batch (Better Renamer / Better Batch / Better Rules), a corredo della
 // ricerca Drive. Allineato a sinistra del toggle tema in SearchPage.
-export default function MacroToolsMenu({ onSelect }) {
+export default function MacroToolsMenu({ onSelect, autoVideoThumbs }) {
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
 
@@ -44,7 +44,11 @@ export default function MacroToolsMenu({ onSelect }) {
       </button>
       {open && (
         <div style={dropdown}>
-          {ITEMS.map(item => (
+          {[...ITEMS, {
+            key: 'autoThumbs',
+            label: `Anteprime video automatiche: ${autoVideoThumbs ? 'ON' : 'OFF'}`,
+            desc: 'Aprendo una cartella, genera e salva su Drive le anteprime video mancanti',
+          }].map(item => (
             <button
               key={item.key}
               onClick={() => { setOpen(false); onSelect(item.key) }}

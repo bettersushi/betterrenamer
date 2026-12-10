@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useRef, useCallback, useEffect } from 'react'
-import { listFiles, listFilesRecursive, getOrCreateFolder, moveFile, renameFile, listSubfolders, patchFileMetadata, trashFile, getFolderInfo, downloadFileBlob, uploadFile } from '../drive'
+import { listFiles, listFilesRecursive, getOrCreateFolder, moveFile, renameFile, listSubfolders, patchFileMetadata, trashFile, getFolderInfo, downloadFileBlob, uploadFile, setFileThumbnail } from '../drive'
+import { isVideo, extractVideoFrame } from '../videoThumbnail'
 import { isMp4, isTooLongForGif, gifNameFor, convertMp4ToGif } from '../videoToGif'
 import { saveSession } from '../logs'
 import {
@@ -55,7 +56,7 @@ export function RenameQueueProvider({ auth, onTokenRefresh, children }) {
       // Save only config needed to re-run — no preview/entries to avoid quota issues
       const toSave = queueRef.current
         .filter(j => j.status === 'queued' || j.status === 'pending' || j.status === 'running' || j.status === 'interrupted')
-        .filter(j => j.type !== 'videoToGif') // non ripristinabile: il ripristino rilancia la logica di rename
+        .filter(j => j.type !== 'videoToGif' && j.type !== 'videoThumbs') // non ripristinabile: il ripristino rilancia la logica di rename
         .map(j => ({
           id: j.id,
           rootFolderId: j.rootFolderId,
@@ -435,6 +436,51 @@ export function RenameQueueProvider({ auth, onTokenRefresh, children }) {
         if (failed) parts.push(`${failed} errori`)
         if (total === 0) parts.splice(0, parts.length, 'Nessun MP4 trovato')
         updateJob(job.id, { status: 'done', entries: gifEntries, progress: { current: total, total, currentFile: '', phase: parts.join(', ') } })
+      } else if (job.type === 'videoThumbs') {
+        // Genera le anteprime mancanti dei video e le salva su Drive come contentHints.thumbnail.
+        // Solo metadati: il file video non viene mai modificato, spostato o rinominato.
+        let token = auth.accessToken
+        const withAuth = async (fn) => {
+          try { return await fn(token) } catch (err) {
+            if (err.status === 401) {
+              const t = await refreshToken()
+              if (t) { token = t; return await fn(token) }
+            }
+            throw err
+          }
+        }
+
+        let files = job.files || []
+        if (job.folderId) {
+          updateJob(job.id, { progress: { current: 0, total: 0, currentFile: '', phase: 'Cerco video senza anteprima...' } })
+          const groups = await withAuth(t => listFilesRecursive(t, job.folderId, job.folderName, true))
+          files = groups.flatMap(g => g.files).filter(f => isVideo(f) && !f.thumbnailLink)
+        }
+        files = files.filter(isVideo)
+
+        const total = files.length
+        const thumbEntries = []
+        let ok = 0, failed = 0
+        for (let i = 0; i < files.length; i++) {
+          const f = files[i]
+          updateJob(job.id, { progress: { current: i, total, currentFile: f.name, phase: 'Estraggo fotogramma' } })
+          try {
+            const jpeg = await withAuth(t => extractVideoFrame(f, t))
+            updateJob(job.id, { progress: { current: i, total, currentFile: f.name, phase: 'Salvo anteprima su Drive' } })
+            await withAuth(t => setFileThumbnail(t, f.id, jpeg))
+            ok++
+            thumbEntries.push({ oldName: f.name, success: true })
+            window.dispatchEvent(new CustomEvent('br:video-thumb', { detail: { id: f.id, url: URL.createObjectURL(jpeg) } }))
+          } catch (err) {
+            failed++
+            thumbEntries.push({ oldName: f.name, success: false, error: err.message })
+          }
+          updateJob(job.id, { entries: [...thumbEntries], progress: { current: i + 1, total, currentFile: f.name, phase: 'Anteprime' } })
+        }
+        const phase = total === 0
+          ? 'Nessun video senza anteprima'
+          : `${ok} anteprime create${failed ? `, ${failed} errori` : ''}`
+        updateJob(job.id, { status: 'done', entries: thumbEntries, progress: { current: total, total, currentFile: '', phase } })
       }
     } catch (err) {
       if (err.status === 401 && !retried) {
@@ -457,7 +503,7 @@ export function RenameQueueProvider({ auth, onTokenRefresh, children }) {
     while (runningCount.current < MAX_PARALLEL) {
       const next = queueRef.current.find(j => j.status === 'pending')
       if (!next) break
-      if (next.type === 'colorByKeyword' || next.type === 'colorAllSubfolders' || next.type === 'normalizeNames' || next.type === 'fixNestedMediaFolders' || next.type === 'videoToGif') {
+      if (next.type === 'colorByKeyword' || next.type === 'colorAllSubfolders' || next.type === 'normalizeNames' || next.type === 'fixNestedMediaFolders' || next.type === 'videoToGif' || next.type === 'videoThumbs') {
         processBatchOp(next)
       } else {
         processJob(next)

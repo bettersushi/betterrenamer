@@ -274,6 +274,30 @@ export const getFolderInfo = async (accessToken, folderId) => {
   return response.json()
 }
 
+// Imposta un'anteprima personalizzata (contentHints.thumbnail) su un file Drive.
+// SICUREZZA: endpoint di soli metadati (non /upload) e body con il SOLO campo contentHints:
+// contenuto, nome, cartella e permessi del file non vengono toccati. Drive usa questa immagine
+// solo quando non riesce a generare un'anteprima propria.
+const THUMB_MAX_BYTES = 2 * 1024 * 1024
+export const setFileThumbnail = async (accessToken, fileId, imageBlob) => {
+  if (!imageBlob || imageBlob.size === 0) throw new Error('Anteprima vuota')
+  if (imageBlob.size > THUMB_MAX_BYTES) throw new Error('Anteprima oltre 2 MB')
+  const bytes = new Uint8Array(await imageBlob.arrayBuffer())
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000))
+  const image = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_') // base64 URL-safe (RFC 4648 §5)
+  const body = JSON.stringify({ contentHints: { thumbnail: { image, mimeType: imageBlob.type || 'image/jpeg' } } })
+  const response = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,thumbnailLink,hasThumbnail`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body,
+  })
+  if (response.status === 401) throw Object.assign(new Error('Impostazione anteprima fallita'), { status: 401 })
+  if (response.status === 403) throw Object.assign(new Error('Permesso negato: non puoi modificare questo file'), { status: 403 })
+  if (!response.ok) throw new Error(`Impostazione anteprima fallita (${response.status})`)
+  return response.json()
+}
+
 // Scarica il contenuto binario di un file Drive
 export const downloadFileBlob = async (accessToken, fileId) => {
   const response = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {

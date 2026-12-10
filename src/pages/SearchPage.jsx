@@ -29,6 +29,7 @@ import CbDot from '../components/CbDot'
 import BatchOpsModal from '../components/BatchOpsModal'
 import GifConvertModal from '../components/GifConvertModal'
 import { isMp4 } from '../videoToGif'
+import { needsVideoThumbnail, isVideo } from '../videoThumbnail'
 import RulesModal from '../components/RulesModal'
 
 import StatusModal from '../components/StatusModal'
@@ -111,7 +112,7 @@ function getLargeThumbUrl(thumbnailLink, size = 1600) {
   return thumbnailLink.replace(/=s\d+$/, `=s${size}`).replace(/=s\d+-/, `=s${size}-`)
 }
 
-function LazyPhoto({ src, alt, className, style }) {
+function LazyPhoto({ src, alt, className, style, onError }) {
   const ref = useRef(null)
   const [loaded, setLoaded] = useState(false)
   const [src_, setSrc] = useState(null)
@@ -138,6 +139,7 @@ function LazyPhoto({ src, alt, className, style }) {
       {src_ && (
         <img src={src_} alt={alt} className={className}
           onLoad={() => setLoaded(true)}
+          onError={onError}
           draggable="false"
           onDragStart={e => e.preventDefault()}
           style={{ opacity: loaded ? 1 : 0, transition: 'opacity 0.3s' }} />
@@ -320,6 +322,11 @@ const IconSelectAllBulk = () => (
     <rect x="3" y="3" width="18" height="18" rx="3"/><polyline points="8 12 11 15 16 9"/>
   </svg>
 )
+const IconThumbBulk = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>
+  </svg>
+)
 const IconCheckBulk = () => (
   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
 )
@@ -491,6 +498,39 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   const { enqueueRaw } = useRenameQueue()
   // Conversione MP4 → GIF in coda: { files } (selezione) oppure { folder } (cartella ricorsiva)
   const [gifConvertSource, setGifConvertSource] = useState(null)
+
+  // ── Anteprime video mancanti ──
+  // localThumbs: anteprime appena generate (mostrate subito, prima che Drive aggiorni thumbnailLink)
+  // brokenThumbs: file con thumbnailLink che però non si carica
+  const [localThumbs, setLocalThumbs] = useState({})
+  const [brokenThumbs, setBrokenThumbs] = useState(() => new Set())
+  const markThumbBroken = useCallback((id) => {
+    setBrokenThumbs(prev => prev.has(id) ? prev : new Set(prev).add(id))
+  }, [])
+  useEffect(() => {
+    const onThumb = (e) => setLocalThumbs(t => ({ ...t, [e.detail.id]: e.detail.url }))
+    window.addEventListener('br:video-thumb', onThumb)
+    return () => window.removeEventListener('br:video-thumb', onThumb)
+  }, [])
+  const thumbUrl = (photo, size) => localThumbs[photo.id]
+    || (photo.thumbnailLink && !brokenThumbs.has(photo.id) ? getLargeThumbUrl(photo.thumbnailLink, size) : null)
+  const enqueueVideoThumbs = useCallback((source) => {
+    const base = { type: 'videoThumbs', status: 'pending', mode: 'Anteprime', entries: [],
+      progress: { current: 0, total: source.files ? source.files.length : 0, currentFile: '', phase: '' } }
+    if (source.files) {
+      enqueueRaw({ ...base,
+        rootFolderName: source.label || (source.files.length === 1 ? source.files[0].name : `${source.files.length} video`),
+        files: source.files.map(f => ({ id: f.id, name: f.name, mimeType: f.mimeType, size: f.size, videoMediaMetadata: f.videoMediaMetadata })) })
+    } else {
+      enqueueRaw({ ...base, rootFolderName: source.folder.name, folderId: source.folder.id, folderName: source.folder.name })
+    }
+  }, [enqueueRaw])
+  // Modalità automatica (default OFF): aprendo una cartella, i video senza anteprima vanno in coda una sola volta per sessione
+  const [autoVideoThumbs, setAutoVideoThumbs] = useState(() => localStorage.getItem('br_auto_video_thumbs') === '1')
+  const toggleAutoVideoThumbs = useCallback(() => {
+    setAutoVideoThumbs(v => { localStorage.setItem('br_auto_video_thumbs', v ? '0' : '1'); return !v })
+  }, [])
+  const autoThumbAttempted = useRef(new Set())
   const enqueueVideoToGif = useCallback((source, settings) => {
     const base = {
       type: 'videoToGif', status: 'pending', mode: 'GIF', settings,
@@ -1153,6 +1193,14 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
     return list
   }, [allPhotos, similarTo, similarResults, globalResults, sortOrder, sortDir, mediaFilter])
 
+  useEffect(() => {
+    if (!autoVideoThumbs || globalResults !== null || similarTo) return
+    const missing = allPhotos.filter(p => needsVideoThumbnail(p, brokenThumbs) && !localThumbs[p.id] && !autoThumbAttempted.current.has(p.id))
+    if (missing.length === 0) return
+    missing.forEach(p => autoThumbAttempted.current.add(p.id))
+    enqueueVideoThumbs({ files: missing, label: `Anteprime: ${activeFolderName || 'cartella'}` })
+  }, [autoVideoThumbs, allPhotos, brokenThumbs, localThumbs, globalResults, similarTo, activeFolderName, enqueueVideoThumbs])
+
   const [masonryCols, setMasonryCols] = useState(() => computeMasonryCols())
   useEffect(() => {
     const onResize = () => setMasonryCols(computeMasonryCols())
@@ -1177,10 +1225,11 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
       onDragStart={e => handleDragStart(e, photo, results, 1600)}
       onDragEnd={handleDragEnd}
     >
-      {photo.thumbnailLink ? (
+      {thumbUrl(photo, 1000) ? (
         <LazyPhoto
-          key={thumbTimestamps[photo.id] || photo.id}
-          src={getLargeThumbUrl(photo.thumbnailLink, 1000)}
+          key={localThumbs[photo.id] || thumbTimestamps[photo.id] || photo.id}
+          src={thumbUrl(photo, 1000)}
+          onError={() => { if (!localThumbs[photo.id]) markThumbBroken(photo.id) }}
           alt={photo.name}
           className="masonry-img"
         />
@@ -1280,7 +1329,8 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
             if (key === 'renamer') { setRenameMegaModalFolder(null); setRenameMegaModalFolders(null); setShowRenameMegaModal(true) }
             else if (key === 'batch') setShowBatchOps(true)
             else if (key === 'rules') setShowRules(true)
-          }} />
+            else if (key === 'autoThumbs') toggleAutoVideoThumbs()
+          }} autoVideoThumbs={autoVideoThumbs} />
           <button onClick={onToggleTheme} className="btn-secondary" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 34, height: 34, padding: 0 }} title="Tema">
             {isDark ? <IconSun /> : <IconMoon />}
           </button>
@@ -1848,10 +1898,11 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                       onDragEnd={() => setDragOverFolder(null)}
                     >
                       <div className="list-cell list-cell-thumb">
-                        {photo.thumbnailLink ? (
+                        {thumbUrl(photo, 72) ? (
                           <LazyPhoto
-                            key={thumbTimestamps[photo.id] || photo.id}
-                            src={getLargeThumbUrl(photo.thumbnailLink, 72)}
+                            key={localThumbs[photo.id] || thumbTimestamps[photo.id] || photo.id}
+                            src={thumbUrl(photo, 72)}
+                            onError={() => { if (!localThumbs[photo.id]) markThumbBroken(photo.id) }}
                             alt={photo.name}
                             className="list-thumb-img"
                           />
@@ -1925,10 +1976,11 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                     onDragStart={e => handleDragStart(e, photo, results, THUMB_SIZES[thumbSize] * 2)}
                     onDragEnd={() => setDragOverFolder(null)}
                   >
-                    {photo.thumbnailLink ? (
+                    {thumbUrl(photo, THUMB_SIZES[thumbSize] * 2) ? (
                       <LazyPhoto
-                        key={thumbTimestamps[photo.id] || photo.id}
-                        src={getLargeThumbUrl(photo.thumbnailLink, THUMB_SIZES[thumbSize] * 2)}
+                        key={localThumbs[photo.id] || thumbTimestamps[photo.id] || photo.id}
+                        src={thumbUrl(photo, THUMB_SIZES[thumbSize] * 2)}
+                        onError={() => { if (!localThumbs[photo.id]) markThumbBroken(photo.id) }}
                         alt={photo.name}
                         className="thumb-img"
                         style={{ width: '100%', height: '100%' }}
@@ -2047,6 +2099,8 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
             onDelete: handleDelete,
             onFolderJump: handleFolderJump,
             onVideoToGif: (photo) => setGifConvertSource({ files: [photo] }),
+            onVideoThumb: isVideo(contextMenu.photo) ? (photo) => enqueueVideoThumbs({ files: [photo] }) : undefined,
+            videoThumbLabel: needsVideoThumbnail(contextMenu.photo, brokenThumbs) && !localThumbs[contextMenu.photo.id] ? 'Genera anteprima' : 'Rigenera anteprima',
           }}
         />
       )}
@@ -2065,6 +2119,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
             onMove: (f) => setMovingFolder(f),
             onBetterRenamer: (f) => openBetterRenamerForFolder(f),
             onVideoToGif: (f) => setGifConvertSource({ folder: { id: f.id, name: f.name } }),
+            onVideoThumbs: (f) => enqueueVideoThumbs({ folder: { id: f.id, name: f.name } }),
             onColor: (f, hexColor) => handleColorFolder(f, hexColor),
             onDelete: async (f) => {
               if (!window.confirm(`Elimina la cartella "${f.name}"?`)) return
@@ -2201,6 +2256,11 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
               {results.some(p => selectedIds.has(p.id) && isMp4(p)) && (
                 <button className="bulk-btn" onClick={() => setGifConvertSource({ files: results.filter(p => selectedIds.has(p.id) && isMp4(p)) })} title="Converti gli MP4 selezionati in GIF">
                   <IconGifBulk /><span className="bulk-label">Converti in GIF</span>
+                </button>
+              )}
+              {results.some(p => selectedIds.has(p.id) && needsVideoThumbnail(p, brokenThumbs) && !localThumbs[p.id]) && (
+                <button className="bulk-btn" onClick={() => enqueueVideoThumbs({ files: results.filter(p => selectedIds.has(p.id) && needsVideoThumbnail(p, brokenThumbs) && !localThumbs[p.id]) })} title="Genera le anteprime mancanti dei video selezionati">
+                  <IconThumbBulk /><span className="bulk-label">Genera anteprime</span>
                 </button>
               )}
               <div className="bulk-divider" />

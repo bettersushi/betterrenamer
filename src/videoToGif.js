@@ -1,5 +1,5 @@
-import { FFmpeg } from '@ffmpeg/ffmpeg'
-import { fetchFile, toBlobURL } from '@ffmpeg/util'
+import { fetchFile } from '@ffmpeg/util'
+import { getFFmpeg, withFFmpegLock, ffUid } from './ffmpegShared'
 
 // Limite oltre il quale un video non è considerato "breve" e viene saltato
 export const GIF_MAX_DURATION_MS = 30000
@@ -21,32 +21,6 @@ export function gifNameFor(videoName) {
   return /\.mp4$/i.test(videoName) ? videoName.replace(/\.mp4$/i, '.gif') : `${videoName}.gif`
 }
 
-// Istanza ffmpeg condivisa, caricata alla prima conversione (la coda gira fuori dai componenti)
-let ffmpegPromise = null
-function getFFmpeg() {
-  if (!ffmpegPromise) {
-    ffmpegPromise = (async () => {
-      const ff = new FFmpeg()
-      await ff.load({
-        coreURL: await toBlobURL('/ffmpeg/ffmpeg-core.js', 'text/javascript'),
-        wasmURL: await toBlobURL('/ffmpeg/ffmpeg-core.wasm', 'application/wasm'),
-      })
-      return ff
-    })().catch(err => { ffmpegPromise = null; throw err })
-  }
-  return ffmpegPromise
-}
-
-// Mutex: la coda può avere 2 job in parallelo, ma ffmpeg.wasm esegue un comando alla volta
-let lock = Promise.resolve()
-function withFFmpegLock(fn) {
-  const run = lock.then(fn, fn)
-  lock = run.catch(() => {})
-  return run
-}
-
-let uidCounter = 0
-
 /**
  * Converte un MP4 (Blob) in GIF animata con palette ottimizzata.
  * settings: { width: number | 'orig', fps: number, loop: boolean }
@@ -56,7 +30,7 @@ export function convertMp4ToGif(blob, settings = GIF_DEFAULT_SETTINGS, onProgres
   const { width, fps, loop } = { ...GIF_DEFAULT_SETTINGS, ...settings }
   return withFFmpegLock(async () => {
     const ff = await getFFmpeg()
-    const uid = `${Date.now().toString(36)}_${uidCounter++}`
+    const uid = ffUid()
     const inName = `gif_in_${uid}.mp4`
     const outName = `gif_out_${uid}.gif`
 
