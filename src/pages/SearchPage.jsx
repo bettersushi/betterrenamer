@@ -29,6 +29,7 @@ import CbDot from '../components/CbDot'
 import BatchOpsModal from '../components/BatchOpsModal'
 import GifConvertModal from '../components/GifConvertModal'
 import VideoThumbPickerModal from '../components/VideoThumbPickerModal'
+import FloatingBulkBar from '../components/FloatingBulkBar'
 import { isMp4 } from '../videoToGif'
 import { needsVideoThumbnail, isVideo } from '../videoThumbnail'
 import RulesModal from '../components/RulesModal'
@@ -2224,7 +2225,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
 
       {/* Bulk action bar — toolbar verticale floating a destra (non finisce sotto la coda) */}
       {selectionMode && selectedIds.size > 0 && (
-        <div className="bulk-action-bar">
+        <FloatingBulkBar areaSelector=".content-area">
           {bulkDeleteConfirm ? (
             <>
               <span className="bulk-count bulk-count-danger">Elimina {selectedIds.size}?</span>
@@ -2274,7 +2275,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
               </button>
             </>
           )}
-        </div>
+        </FloatingBulkBar>
       )}
 
       {/* Undo toast */}
