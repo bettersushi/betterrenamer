@@ -310,6 +310,22 @@ const IconMoveBulk = () => (
     <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><line x1="12" y1="11" x2="12" y2="17"/><polyline points="9 14 12 17 15 14"/>
   </svg>
 )
+const IconGifBulk = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="2" y="4" width="20" height="16" rx="2"/><path d="M9 10H7.5A1.5 1.5 0 0 0 6 11.5v1A1.5 1.5 0 0 0 7.5 14H9v-2H8"/><line x1="12" y1="10" x2="12" y2="14"/><path d="M18 10h-3v4"/>
+  </svg>
+)
+const IconSelectAllBulk = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="3" y="3" width="18" height="18" rx="3"/><polyline points="8 12 11 15 16 9"/>
+  </svg>
+)
+const IconCheckBulk = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+)
+const IconCloseBulk = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+)
 const IconSpinner = () => (
   <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
     <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" style={{ animation: 'spin 1s linear infinite' }}/>
@@ -2149,43 +2165,51 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
         />
       )}
 
-      {/* Bulk action bar */}
+      {/* Bulk action bar — toolbar verticale floating a destra (non finisce sotto la coda) */}
       {selectionMode && selectedIds.size > 0 && (
         <div className="bulk-action-bar">
           {bulkDeleteConfirm ? (
             <>
-              <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>Elimina {selectedIds.size} foto?</span>
-              <button className="bulk-btn bulk-btn-danger" onClick={() => handleBulkDelete(results)}>Conferma</button>
-              <button className="bulk-btn" onClick={() => setBulkDeleteConfirm(false)}>Annulla</button>
+              <span className="bulk-count bulk-count-danger">Elimina {selectedIds.size}?</span>
+              <button className="bulk-btn bulk-btn-danger" onClick={() => handleBulkDelete(results)} title="Conferma eliminazione">
+                <IconCheckBulk /><span className="bulk-label">Conferma</span>
+              </button>
+              <button className="bulk-btn" onClick={() => setBulkDeleteConfirm(false)} title="Annulla">
+                <IconCloseBulk /><span className="bulk-label">Annulla</span>
+              </button>
             </>
           ) : (
             <>
-              <span className="bulk-count">{selectedIds.size} selezionate</span>
-              <button className="bulk-btn" onClick={() => setSelectedIds(new Set(results.map(p => p.id)))}>
-                Seleziona tutto ({results.length})
+              <span className="bulk-count" title={`${selectedIds.size} selezionate`}>
+                {selectedIds.size}<span className="bulk-label"> selezionate</span>
+              </span>
+              <button className="bulk-btn" onClick={() => setSelectedIds(new Set(results.map(p => p.id)))} title={`Seleziona tutto (${results.length})`}>
+                <IconSelectAllBulk /><span className="bulk-label">Seleziona tutto ({results.length})</span>
               </button>
               <div className="bulk-divider" />
               <button className="bulk-btn" onClick={() => handleBulkDownload(results)} title="Download">
-                <IconDownloadBulk /> Download
+                <IconDownloadBulk /><span className="bulk-label">Download</span>
               </button>
               <button className="bulk-btn" onClick={() => setBulkMoveActive(true)} title="Sposta in...">
-                <IconMoveBulk /> Sposta in...
+                <IconMoveBulk /><span className="bulk-label">Sposta in...</span>
               </button>
               {selectedIds.size > 1 && (
                 <button className="bulk-btn" onClick={() => setBatchCropPhotos(results.filter(p => selectedIds.has(p.id)))} title="Crop multiplo">
-                  <IconCrop /> Crop multiplo
+                  <IconCrop /><span className="bulk-label">Crop multiplo</span>
                 </button>
               )}
               {results.some(p => selectedIds.has(p.id) && isMp4(p)) && (
                 <button className="bulk-btn" onClick={() => setGifConvertSource({ files: results.filter(p => selectedIds.has(p.id) && isMp4(p)) })} title="Converti gli MP4 selezionati in GIF">
-                  → GIF
+                  <IconGifBulk /><span className="bulk-label">Converti in GIF</span>
                 </button>
               )}
-              <button className="bulk-btn bulk-btn-danger" onClick={() => setBulkDeleteConfirm(true)} title="Elimina">
-                <IconTrash /> Elimina
-              </button>
               <div className="bulk-divider" />
-              <button className="bulk-btn" onClick={exitSelectionMode} title="Annulla selezione">✕</button>
+              <button className="bulk-btn bulk-btn-danger" onClick={() => setBulkDeleteConfirm(true)} title="Elimina">
+                <IconTrash /><span className="bulk-label">Elimina</span>
+              </button>
+              <button className="bulk-btn" onClick={exitSelectionMode} title="Annulla selezione">
+                <IconCloseBulk /><span className="bulk-label">Annulla selezione</span>
+              </button>
             </>
           )}
         </div>

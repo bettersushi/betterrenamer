@@ -740,38 +740,51 @@
 
 .selection-check { display: none; }
 
-/* Bulk action bar */
+/* Bulk action bar — toolbar verticale floating sul bordo destro */
 .bulk-action-bar {
   position: fixed;
-  bottom: 24px;
-  left: 50%;
-  transform: translateX(-50%);
+  right: 20px;
+  top: 50%;
+  transform: translateY(-50%);
   display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  background: var(--surface);
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  padding: 8px;
+  min-width: 180px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
   border: 1px solid var(--border);
-  border-radius: 40px;
+  border-radius: 18px;
   box-shadow: 0 8px 32px rgba(0,0,0,0.22);
   backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   z-index: 3000;
   white-space: nowrap;
+  animation: bulkBarIn 0.16s ease;
+}
+
+@keyframes bulkBarIn {
+  from { opacity: 0; transform: translate(8px, -50%); }
+  to   { opacity: 1; transform: translate(0, -50%); }
 }
 
 .bulk-count {
   font-size: 12px;
   font-weight: 700;
   color: var(--primary);
-  padding: 0 4px;
+  padding: 4px 10px 6px;
+}
+
+.bulk-count-danger {
+  color: #ef4444;
 }
 
 .bulk-btn {
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border-radius: 20px;
+  gap: 9px;
+  padding: 7px 10px;
+  border-radius: 11px;
   border: none;
   background: transparent;
   color: var(--text-primary);
@@ -779,7 +792,13 @@
   font-weight: 500;
   cursor: pointer;
   font-family: inherit;
+  text-align: left;
   transition: background 0.12s;
+}
+
+.bulk-btn > svg {
+  flex-shrink: 0;
+  opacity: 0.75;
 }
 
 .bulk-btn:hover {
@@ -790,15 +809,48 @@
   color: #ef4444;
 }
 
+.bulk-btn-danger > svg {
+  opacity: 1;
+}
+
 .bulk-btn-danger:hover {
   background: color-mix(in srgb, #ef4444 12%, transparent);
 }
 
 .bulk-divider {
-  width: 1px;
-  height: 18px;
+  height: 1px;
   background: var(--border);
-  margin: 0 2px;
+  margin: 4px 6px;
+}
+
+/* Mobile: solo icone */
+@media (max-width: 600px) {
+  .bulk-action-bar {
+    right: 10px;
+    min-width: 0;
+    padding: 6px;
+    border-radius: 16px;
+    align-items: center;
+  }
+  .bulk-label {
+    display: none;
+  }
+  .bulk-count {
+    padding: 4px 4px 6px;
+    text-align: center;
+  }
+  .bulk-btn {
+    justify-content: center;
+    padding: 9px;
+  }
+  .bulk-btn > svg {
+    width: 16px;
+    height: 16px;
+  }
+  .bulk-divider {
+    width: 20px;
+    margin: 4px auto;
+  }
 }
 
 /* Rubber band selection */
