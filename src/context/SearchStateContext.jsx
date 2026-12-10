@@ -244,7 +244,10 @@ export function SearchStateProvider({ auth, onTokenRefresh, children }) {
       setGlobalLoading(true)
       try {
         const data = await searchFilesGlobal(authRef.current.accessToken, q.trim())
-        const files = data.files || []
+        const allResults = data.files || []
+        const folders = allResults.filter(f => f.mimeType === 'application/vnd.google-apps.folder')
+        const files = allResults.filter(f => f.mimeType !== 'application/vnd.google-apps.folder')
+        setCurrentSubfolders(folders)
         setGlobalResults(files)
         const s = stateRef.current
         setNavHistory(h => {

@@ -1252,7 +1252,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
 
   // ── Render ───────────────────────────────────────────────────────────────
   const rootFolders = treeChildren['root'] || []
-  const showSubfolderSidebar = currentSubfolders.length > 0 && globalResults === null && similarTo === null
+  const showSubfolderSidebar = currentSubfolders.length > 0 && similarTo === null
   const canDragToFolders = globalResults === null && similarTo === null
 
   return (
@@ -2029,6 +2029,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
             onDownload: handleDownload,
             onMove: (photo) => setMovePhoto(photo),
             onDelete: handleDelete,
+            onFolderJump: handleFolderJump,
           }}
         />
       )}

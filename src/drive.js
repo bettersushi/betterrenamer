@@ -2,13 +2,13 @@ export const searchFilesGlobal = async (accessToken, query) => {
   const allFiles = []
   let pageToken = null
   const escaped = query.replace(/'/g, "\\'")
-  const q = `name contains '${escaped}' and trashed = false and (mimeType contains 'image/' or mimeType contains 'video/')`
+  const q = `name contains '${escaped}' and trashed = false and (mimeType contains 'image/' or mimeType contains 'video/' or mimeType = 'application/vnd.google-apps.folder')`
 
   do {
     const params = new URLSearchParams({
       q,
       spaces: 'drive',
-      fields: 'files(id,name,mimeType,size,createdTime,modifiedTime,thumbnailLink,parents,videoMediaMetadata),nextPageToken',
+      fields: 'files(id,name,mimeType,size,createdTime,modifiedTime,thumbnailLink,parents,videoMediaMetadata,folderColorRgb),nextPageToken',
       pageSize: 100,
     })
     if (pageToken) params.set('pageToken', pageToken)
