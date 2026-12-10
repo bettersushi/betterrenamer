@@ -2030,6 +2030,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
             onMove: (photo) => setMovePhoto(photo),
             onDelete: handleDelete,
             onFolderJump: handleFolderJump,
+            onVideoToGif: (photo) => setGifConvertSource({ files: [photo] }),
           }}
         />
       )}

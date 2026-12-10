@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { isMp4 } from '../videoToGif'
 
 const IEye = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
 const ISimilar = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
@@ -8,6 +9,7 @@ const ICopy = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" 
 const IDownload = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
 const IFolder = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
 const IFolderJump = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><polyline points="9 14 12 17 15 14"/><line x1="12" y1="11" x2="12" y2="17"/></svg>
+const IGif = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M9 10H7.5A1.5 1.5 0 0 0 6 11.5v1A1.5 1.5 0 0 0 7.5 14H9v-2H8"/><line x1="12" y1="10" x2="12" y2="14"/><path d="M18 10h-3v4"/></svg>
 const ITrash = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
 
 export default function PhotoContextMenu({ photo, idx, x, y, onClose, actions }) {
@@ -25,7 +27,8 @@ export default function PhotoContextMenu({ photo, idx, x, y, onClose, actions })
   }, [onClose])
 
   const menuW = 210
-  const menuH = 330
+  const showGif = !!actions.onVideoToGif && isMp4(photo)
+  const menuH = showGif ? 400 : 365
   const adjustedX = x + menuW > window.innerWidth ? x - menuW : x
   const adjustedY = y + menuH > window.innerHeight ? y - menuH : y
 
@@ -70,6 +73,7 @@ export default function PhotoContextMenu({ photo, idx, x, y, onClose, actions })
       {item(IDownload, 'Download', () => actions.onDownload(photo))}
       {item(IFolder, 'Sposta in...', () => actions.onMove(photo))}
       {item(IFolderJump, 'Mostra Cartella', () => actions.onFolderJump(photo))}
+      {showGif && item(IGif, 'Converti in GIF…', () => actions.onVideoToGif(photo))}
       {sep}
       {item(ITrash, 'Elimina', () => actions.onDelete(photo), true)}
     </div>
