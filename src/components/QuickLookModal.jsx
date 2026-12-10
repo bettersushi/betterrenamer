@@ -107,14 +107,12 @@ const ZOOM_STEP = 25
 const ZOOM_MIN = 25
 const ZOOM_MAX = 400
 
-function FilePreview({ file, token }) {
+function FilePreview({ file, token, loop = false, onLoopChange }) {
   const [ready, setReady] = useState(false)
   const [realAspectRatio, setRealAspectRatio] = useState(null)
   // Loop video: preferenza ricordata; a fine riproduzione compare il tasto "Riproduci in loop"
-  const [loop, setLoop] = useState(() => localStorage.getItem('br_video_loop') === '1')
   const [ended, setEnded] = useState(false)
   const videoElRef = useRef(null)
-  const setLoopPref = (v) => { setLoop(v); localStorage.setItem('br_video_loop', v ? '1' : '0') }
   useEffect(() => { setEnded(false) }, [file.id])
   const [naturalSize, setNaturalSize] = useState(null) // { w, h }
   const [scalePct, setScalePct] = useState(100)
@@ -258,26 +256,11 @@ function FilePreview({ file, token }) {
             ...(aspectRatio ? { aspectRatio } : {}),
           }}
         />
-        {ready && (
-          <button
-            onClick={e => { e.stopPropagation(); setLoopPref(!loop) }}
-            title={loop ? 'Loop attivo: clicca per disattivare' : 'Ripeti in loop'}
-            style={{
-              position: 'absolute', top: 10, right: 10, zIndex: 2,
-              width: 34, height: 34, borderRadius: '50%', border: 'none', padding: 0, cursor: 'pointer',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              background: loop ? 'var(--primary)' : 'rgba(0,0,0,0.55)', color: 'white',
-              backdropFilter: 'blur(4px)', transition: 'background 0.15s',
-            }}
-          >
-            <ILoop />
-          </button>
-        )}
         {ended && !loop && (
           <button
             onClick={e => {
               e.stopPropagation()
-              setLoopPref(true)
+              onLoopChange?.(true)
               setEnded(false)
               const v = videoElRef.current
               if (v) { v.currentTime = 0; v.play().catch(() => {}) }
@@ -430,6 +413,9 @@ function FilePreviewGrid({ file, token, onClick }) {
 export default function QuickLookModal({ files, auth, onClose, onPrev, onNext, currentIndex, total, onCrop, onRename, onDownload, onDelete, onDuplicate }) {
   const hasActions = onCrop || onRename || onDownload || onDelete || onDuplicate
   const token = auth?.accessToken || null
+  // Loop video: preferenza ricordata tra un video e l'altro
+  const [videoLoop, setVideoLoopState] = useState(() => localStorage.getItem('br_video_loop') === '1')
+  const setVideoLoop = (v) => { setVideoLoopState(v); localStorage.setItem('br_video_loop', v ? '1' : '0') }
   const [masonryCols, setMasonryCols] = useState(() => computeMasonryCols())
   const [focusedIndex, setFocusedIndex] = useState(null)
 
@@ -512,9 +498,18 @@ export default function QuickLookModal({ files, auth, onClose, onPrev, onNext, c
       >
         {(files.length === 1 || isGridFocused) ? (
           <div className="ql-img-wrap">
-            <FilePreview file={activeFile} token={token} />
-            {hasActions && (
+            <FilePreview file={activeFile} token={token} loop={videoLoop} onLoopChange={setVideoLoop} />
+            {(hasActions || isVideo(activeFile)) && (
               <div className="ql-actions" onClick={e => e.stopPropagation()}>
+                {isVideo(activeFile) && (
+                  <button
+                    className={`ql-loop-btn${videoLoop ? ' active' : ''}`}
+                    onClick={e => { e.stopPropagation(); setVideoLoop(!videoLoop) }}
+                    title={videoLoop ? 'Loop attivo: clicca per disattivare' : 'Ripeti in loop'}
+                  >
+                    <ILoop />
+                  </button>
+                )}
                 {onCrop && <BtnIcon onClick={onCrop} title="Ritaglia"><ICrop /></BtnIcon>}
                 {onRename && <BtnIcon onClick={onRename} title="Rinomina"><IEdit /></BtnIcon>}
                 {onDownload && <BtnIcon onClick={onDownload} title="Scarica"><IDownload /></BtnIcon>}

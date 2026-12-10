@@ -32,6 +32,33 @@
   pointer-events: none;
 }
 
+.ql-loop-btn {
+  width: 36px;
+  height: 36px;
+  align-self: center;
+  margin-bottom: 10px; /* staccato dalla toolbar sotto */
+  border-radius: 50%;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(4px);
+  transition: background 0.12s, transform 0.1s;
+}
+
+.ql-loop-btn:hover {
+  background: rgba(0, 0, 0, 0.88);
+  transform: scale(1.1);
+}
+
+.ql-loop-btn.active {
+  background: var(--primary);
+}
+
 .ql-img-wrap:hover .ql-actions {
   opacity: 1;
   pointer-events: auto;
