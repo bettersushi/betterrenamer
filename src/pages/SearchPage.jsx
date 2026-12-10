@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { staggerContainer, fadeItem, staggerContainerFast, slideFadeItem } from '../motionVariants'
-import { listFiles, searchFilesGlobal, listFilesRecursive, updateFileContent, getFileMetadata, patchFileMetadata, trashFile, restoreFile, copyFile, moveFile, renameFile, createFolder, fetchFolderTooltipItems } from '../drive'
+import { brThumbUrl, listFiles, searchFilesGlobal, listFilesRecursive, updateFileContent, getFileMetadata, patchFileMetadata, trashFile, restoreFile, copyFile, moveFile, renameFile, createFolder, fetchFolderTooltipItems } from '../drive'
 import QuickLookModal from '../components/QuickLookModal'
 import PalettePicker from '../components/PalettePicker'
 import UserMenu from '../components/UserMenu'
@@ -509,20 +509,58 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   const markThumbBroken = useCallback((id) => {
     setBrokenThumbs(prev => prev.has(id) ? prev : new Set(prev).add(id))
   }, [])
+  // Anteprima appena salvata: la mostro subito e aggiorno appProperties del file (così resta anche dopo)
+  const applySavedThumb = useCallback((id, url, appProperties) => {
+    setLocalThumbs(t => ({ ...t, [id]: url }))
+    setBrokenThumbs(prev => { if (!prev.has(id)) return prev; const n = new Set(prev); n.delete(id); return n })
+    if (appProperties) setAllPhotos(ps => ps.map(p => p.id === id ? { ...p, appProperties } : p))
+  }, [setAllPhotos])
   useEffect(() => {
-    const onThumb = (e) => setLocalThumbs(t => ({ ...t, [e.detail.id]: e.detail.url }))
+    const onThumb = (e) => applySavedThumb(e.detail.id, e.detail.url, e.detail.appProperties)
     window.addEventListener('br:video-thumb', onThumb)
     return () => window.removeEventListener('br:video-thumb', onThumb)
-  }, [])
-  const thumbUrl = (photo, size) => localThumbs[photo.id]
-    || (photo.thumbnailLink && !brokenThumbs.has(photo.id) ? getLargeThumbUrl(photo.thumbnailLink, size) : null)
+  }, [applySavedThumb])
+  // Priorità: anteprima appena generata → anteprima BR (Zzz/_thumbs) → anteprima Drive
+  const thumbUrl = (photo, size) => {
+    if (localThumbs[photo.id]) return localThumbs[photo.id]
+    if (brokenThumbs.has(photo.id)) return null
+    return brThumbUrl(photo, auth.accessToken)
+      || (photo.thumbnailLink ? getLargeThumbUrl(photo.thumbnailLink, size) : null)
+  }
+  // Anteprima che non si carica: spesso è un link Drive scaduto (BR tiene in memoria le cartelle già aperte).
+  // Prima richiedo i metadati aggiornati; solo se non cambia nulla la segno come rotta.
+  const thumbRefreshTried = useRef(new Set())
+  const tokenRefreshInFlight = useRef(null)
+  const handleThumbError = useCallback(async (photo) => {
+    if (localThumbs[photo.id]) return
+    if (thumbRefreshTried.current.has(photo.id)) { markThumbBroken(photo.id); return }
+    thumbRefreshTried.current.add(photo.id)
+    try {
+      const meta = await getFileMetadata(auth.accessToken, photo.id)
+      const changed = meta.thumbnailLink !== photo.thumbnailLink
+        || meta.appProperties?.brThumbV !== photo.appProperties?.brThumbV
+      if (!changed) { markThumbBroken(photo.id); return }
+      setAllPhotos(ps => ps.map(p => p.id === photo.id ? { ...p, thumbnailLink: meta.thumbnailLink, appProperties: meta.appProperties } : p))
+    } catch (err) {
+      // Token scaduto: lo rinnovo; gli URL delle anteprime BR contengono il token, quindi si ricaricano da soli
+      if (err.status === 401 && onTokenRefresh) {
+        // Un solo rinnovo anche se molte anteprime falliscono insieme
+        if (!tokenRefreshInFlight.current) {
+          tokenRefreshInFlight.current = onTokenRefresh().catch(() => null).finally(() => { tokenRefreshInFlight.current = null })
+        }
+        const t = await tokenRefreshInFlight.current
+        if (t) { thumbRefreshTried.current.delete(photo.id); return }
+      }
+      markThumbBroken(photo.id)
+    }
+  }, [auth.accessToken, localThumbs, markThumbBroken, setAllPhotos, onTokenRefresh])
   const enqueueVideoThumbs = useCallback((source) => {
     const base = { type: 'videoThumbs', status: 'pending', mode: 'Anteprime', entries: [],
       progress: { current: 0, total: source.files ? source.files.length : 0, currentFile: '', phase: '' } }
     if (source.files) {
       enqueueRaw({ ...base,
         rootFolderName: source.label || (source.files.length === 1 ? source.files[0].name : `${source.files.length} video`),
-        files: source.files.map(f => ({ id: f.id, name: f.name, mimeType: f.mimeType, size: f.size, videoMediaMetadata: f.videoMediaMetadata })) })
+        files: source.files.map(f => ({ id: f.id, name: f.name, mimeType: f.mimeType, size: f.size, modifiedTime: f.modifiedTime, appProperties: f.appProperties, videoMediaMetadata: f.videoMediaMetadata })) })
     } else {
       enqueueRaw({ ...base, rootFolderName: source.folder.name, folderId: source.folder.id, folderName: source.folder.name })
     }
@@ -1232,7 +1270,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
         <LazyPhoto
           key={localThumbs[photo.id] || thumbTimestamps[photo.id] || photo.id}
           src={thumbUrl(photo, 1000)}
-          onError={() => { if (!localThumbs[photo.id]) markThumbBroken(photo.id) }}
+          onError={() => handleThumbError(photo)}
           alt={photo.name}
           className="masonry-img"
         />
@@ -1905,7 +1943,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                           <LazyPhoto
                             key={localThumbs[photo.id] || thumbTimestamps[photo.id] || photo.id}
                             src={thumbUrl(photo, 72)}
-                            onError={() => { if (!localThumbs[photo.id]) markThumbBroken(photo.id) }}
+                            onError={() => handleThumbError(photo)}
                             alt={photo.name}
                             className="list-thumb-img"
                           />
@@ -1983,7 +2021,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                       <LazyPhoto
                         key={localThumbs[photo.id] || thumbTimestamps[photo.id] || photo.id}
                         src={thumbUrl(photo, THUMB_SIZES[thumbSize] * 2)}
-                        onError={() => { if (!localThumbs[photo.id]) markThumbBroken(photo.id) }}
+                        onError={() => handleThumbError(photo)}
                         alt={photo.name}
                         className="thumb-img"
                         style={{ width: '100%', height: '100%' }}
@@ -2410,8 +2448,8 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
           auth={auth}
           onClose={() => setThumbPickerFile(null)}
           onQuick={() => { enqueueVideoThumbs({ files: [thumbPickerFile] }); setThumbPickerFile(null) }}
-          onSaved={(id, url) => {
-            setLocalThumbs(t => ({ ...t, [id]: url }))
+          onSaved={(id, url, appProperties) => {
+            applySavedThumb(id, url, appProperties)
             setThumbPickerFile(null)
           }}
         />

@@ -11,9 +11,11 @@ export function isVideo(file) {
   return !!file && ((file.mimeType || '').startsWith('video/') || VIDEO_EXT.test(file.name || ''))
 }
 
-// Video senza anteprima Drive (o con anteprima che non si carica: brokenIds)
+// Video senza anteprima: né anteprima BR (appProperties.brThumb) né Drive, oppure anteprima che non si carica (brokenIds)
 export function needsVideoThumbnail(file, brokenIds) {
-  return isVideo(file) && (!file.thumbnailLink || !!brokenIds?.has(file.id))
+  if (!isVideo(file)) return false
+  if (brokenIds?.has(file.id)) return true
+  return !file.appProperties?.brThumb && !file.thumbnailLink
 }
 
 function seekTime(durationSec) {

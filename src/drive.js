@@ -8,7 +8,7 @@ export const searchFilesGlobal = async (accessToken, query) => {
     const params = new URLSearchParams({
       q,
       spaces: 'drive',
-      fields: 'files(id,name,mimeType,size,createdTime,modifiedTime,thumbnailLink,parents,videoMediaMetadata,folderColorRgb),nextPageToken',
+      fields: 'files(id,name,mimeType,size,createdTime,modifiedTime,thumbnailLink,parents,videoMediaMetadata,folderColorRgb,appProperties),nextPageToken',
       pageSize: 100,
     })
     if (pageToken) params.set('pageToken', pageToken)
@@ -34,7 +34,7 @@ export const listFiles = async (accessToken, folderId = 'root') => {
     const params = new URLSearchParams({
       q: `'${folderId}' in parents and trashed = false`,
       spaces: 'drive',
-      fields: 'files(id,name,mimeType,size,createdTime,modifiedTime,thumbnailLink,parents,videoMediaMetadata,folderColorRgb),nextPageToken',
+      fields: 'files(id,name,mimeType,size,createdTime,modifiedTime,thumbnailLink,parents,videoMediaMetadata,folderColorRgb,appProperties),nextPageToken',
       pageSize: 1000,
       orderBy: 'folder,name',
     })
@@ -198,10 +198,11 @@ export const countFolderFiles = async (accessToken, folderId) => {
 }
 
 export const getFileMetadata = async (accessToken, fileId) => {
-  const params = new URLSearchParams({ fields: 'id,name,thumbnailLink,mimeType,size,modifiedTime' })
+  const params = new URLSearchParams({ fields: 'id,name,thumbnailLink,mimeType,size,modifiedTime,appProperties' })
   const response = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?${params}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   })
+  if (response.status === 401) throw Object.assign(new Error('Failed to get file metadata'), { status: 401 })
   if (!response.ok) throw new Error('Failed to get file metadata')
   return response.json()
 }
@@ -274,28 +275,86 @@ export const getFolderInfo = async (accessToken, folderId) => {
   return response.json()
 }
 
-// Imposta un'anteprima personalizzata (contentHints.thumbnail) su un file Drive.
-// SICUREZZA: endpoint di soli metadati (non /upload) e body con il SOLO campo contentHints:
-// contenuto, nome, cartella e permessi del file non vengono toccati. Drive usa questa immagine
-// solo quando non riesce a generare un'anteprima propria.
-const THUMB_MAX_BYTES = 2 * 1024 * 1024
-export const setFileThumbnail = async (accessToken, fileId, imageBlob) => {
-  if (!imageBlob || imageBlob.size === 0) throw new Error('Anteprima vuota')
-  if (imageBlob.size > THUMB_MAX_BYTES) throw new Error('Anteprima oltre 2 MB')
-  const bytes = new Uint8Array(await imageBlob.arrayBuffer())
-  let bin = ''
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000))
-  const image = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_') // base64 URL-safe (RFC 4648 §5)
-  const body = JSON.stringify({ contentHints: { thumbnail: { image, mimeType: imageBlob.type || 'image/jpeg' } } })
-  const response = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,thumbnailLink,hasThumbnail`, {
+// ── Anteprime video salvate da BR ──────────────────────────────────────────
+// Drive ignora contentHints.thumbnail sui video (li considera "anteprimabili"), quindi BR salva
+// le proprie anteprime come JPEG in "Zzz/_thumbs" e collega il video con appProperties:
+//   brThumb = id del JPEG, brThumbV = versione (cache-buster).
+// Sul video si scrivono SOLO appProperties (metadati, invisibili): contenuto, nome e cartella restano intatti.
+let thumbsFolderPromise = null
+export const getThumbsFolderId = (accessToken) => {
+  if (!thumbsFolderPromise) {
+    thumbsFolderPromise = (async () => {
+      // "Zzz" ovunque nel Drive (la prima trovata), altrimenti creata nella root
+      const params = new URLSearchParams({
+        q: "name = 'Zzz' and mimeType = 'application/vnd.google-apps.folder' and trashed = false and 'me' in owners",
+        fields: 'files(id,name)', pageSize: 1, spaces: 'drive',
+      })
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files?${params}`, { headers: { Authorization: `Bearer ${accessToken}` } })
+      if (res.status === 401) throw Object.assign(new Error('Ricerca cartella Zzz fallita'), { status: 401 })
+      if (!res.ok) throw new Error('Ricerca cartella Zzz fallita')
+      const data = await res.json()
+      const zzz = data.files?.[0] || await createFolder(accessToken, 'Zzz', 'root')
+      const thumbs = await getOrCreateFolder(accessToken, '_thumbs', zzz.id)
+      return thumbs.id
+    })().catch(err => { thumbsFolderPromise = null; throw err })
+  }
+  return thumbsFolderPromise
+}
+
+export const brThumbUrl = (file, accessToken) => {
+  const id = file?.appProperties?.brThumb
+  if (!id || !accessToken) return null
+  const v = file.appProperties.brThumbV || ''
+  return `/api/proxy-image?id=${encodeURIComponent(id)}&token=${encodeURIComponent(accessToken)}&v=${encodeURIComponent(v)}`
+}
+
+/**
+ * Salva/aggiorna l'anteprima BR di un video. video: { id, modifiedTime?, appProperties? }
+ * Ritorna le nuove appProperties del video.
+ */
+export const saveBrVideoThumb = async (accessToken, video, jpegBlob) => {
+  if (!jpegBlob || jpegBlob.size === 0) throw new Error('Anteprima vuota')
+  const folderId = await getThumbsFolderId(accessToken)
+  let thumbId = video.appProperties?.brThumb || null
+  if (thumbId) {
+    // SICUREZZA: sovrascrivo solo se il file è davvero un'anteprima BR di QUESTO video
+    const check = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(thumbId)}?fields=id,trashed,mimeType,appProperties`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    })
+    if (check.status === 401) throw Object.assign(new Error('Verifica anteprima fallita'), { status: 401 })
+    const info = check.ok ? await check.json() : null
+    const isOurThumb = info && !info.trashed && info.mimeType === 'image/jpeg' && info.appProperties?.brThumbFor === video.id
+    if (isOurThumb) {
+      try { await updateFileContent(accessToken, thumbId, jpegBlob, 'image/jpeg') } catch { thumbId = null }
+    } else {
+      thumbId = null // JPEG sparito, cestinato o non nostro: ne creo uno nuovo, senza toccare quello
+    }
+  }
+  if (!thumbId) {
+    const meta = JSON.stringify({ name: `${video.id}.jpg`, mimeType: 'image/jpeg', parents: [folderId], appProperties: { brThumbFor: video.id } })
+    const form = new FormData()
+    form.append('metadata', new Blob([meta], { type: 'application/json' }))
+    form.append('file', jpegBlob)
+    const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
+      method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: form,
+    })
+    if (res.status === 401) throw Object.assign(new Error('Upload anteprima fallito'), { status: 401 })
+    if (!res.ok) throw new Error(`Upload anteprima fallito (${res.status})`)
+    thumbId = (await res.json()).id
+  }
+  // Collega il video al JPEG: SOLO appProperties (+ modifiedTime originale per non alterare l'ordinamento)
+  const appProperties = { brThumb: thumbId, brThumbV: String(Date.now()) }
+  const body = { appProperties }
+  if (video.modifiedTime) body.modifiedTime = video.modifiedTime
+  const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(video.id)}?fields=id,appProperties`, {
     method: 'PATCH',
     headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-    body,
+    body: JSON.stringify(body),
   })
-  if (response.status === 401) throw Object.assign(new Error('Impostazione anteprima fallita'), { status: 401 })
-  if (response.status === 403) throw Object.assign(new Error('Permesso negato: non puoi modificare questo file'), { status: 403 })
-  if (!response.ok) throw new Error(`Impostazione anteprima fallita (${response.status})`)
-  return response.json()
+  if (res.status === 401) throw Object.assign(new Error('Collegamento anteprima fallito'), { status: 401 })
+  if (res.status === 403) throw Object.assign(new Error('Permesso negato: non puoi modificare questo video'), { status: 403 })
+  if (!res.ok) throw new Error(`Collegamento anteprima fallito (${res.status})`)
+  return { ...(video.appProperties || {}), ...appProperties }
 }
 
 // Scarica il contenuto binario di un file Drive

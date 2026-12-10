@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useRef, useCallback, useEffect } from 'react'
-import { listFiles, listFilesRecursive, getOrCreateFolder, moveFile, renameFile, listSubfolders, patchFileMetadata, trashFile, getFolderInfo, downloadFileBlob, uploadFile, setFileThumbnail } from '../drive'
+import { listFiles, listFilesRecursive, getOrCreateFolder, moveFile, renameFile, listSubfolders, patchFileMetadata, trashFile, getFolderInfo, downloadFileBlob, uploadFile, saveBrVideoThumb } from '../drive'
 import { isVideo, extractVideoFrame } from '../videoThumbnail'
 import { isMp4, isTooLongForGif, gifNameFor, convertMp4ToGif } from '../videoToGif'
 import { saveSession } from '../logs'
@@ -437,8 +437,8 @@ export function RenameQueueProvider({ auth, onTokenRefresh, children }) {
         if (total === 0) parts.splice(0, parts.length, 'Nessun MP4 trovato')
         updateJob(job.id, { status: 'done', entries: gifEntries, progress: { current: total, total, currentFile: '', phase: parts.join(', ') } })
       } else if (job.type === 'videoThumbs') {
-        // Genera le anteprime mancanti dei video e le salva su Drive come contentHints.thumbnail.
-        // Solo metadati: il file video non viene mai modificato, spostato o rinominato.
+        // Genera le anteprime mancanti dei video e le salva come JPEG in "Zzz/_thumbs" (collegate con appProperties).
+        // Sul video si scrivono solo appProperties: il file non viene mai modificato, spostato o rinominato.
         let token = auth.accessToken
         const withAuth = async (fn) => {
           try { return await fn(token) } catch (err) {
@@ -454,7 +454,7 @@ export function RenameQueueProvider({ auth, onTokenRefresh, children }) {
         if (job.folderId) {
           updateJob(job.id, { progress: { current: 0, total: 0, currentFile: '', phase: 'Cerco video senza anteprima...' } })
           const groups = await withAuth(t => listFilesRecursive(t, job.folderId, job.folderName, true))
-          files = groups.flatMap(g => g.files).filter(f => isVideo(f) && !f.thumbnailLink)
+          files = groups.flatMap(g => g.files).filter(f => isVideo(f) && !f.thumbnailLink && !f.appProperties?.brThumb)
         }
         files = files.filter(isVideo)
 
@@ -466,11 +466,12 @@ export function RenameQueueProvider({ auth, onTokenRefresh, children }) {
           updateJob(job.id, { progress: { current: i, total, currentFile: f.name, phase: 'Estraggo fotogramma' } })
           try {
             const jpeg = await withAuth(t => extractVideoFrame(f, t))
-            updateJob(job.id, { progress: { current: i, total, currentFile: f.name, phase: 'Salvo anteprima su Drive' } })
-            await withAuth(t => setFileThumbnail(t, f.id, jpeg))
+            updateJob(job.id, { progress: { current: i, total, currentFile: f.name, phase: 'Salvo in Zzz/_thumbs' } })
+            const appProperties = await withAuth(t => saveBrVideoThumb(t, f, jpeg))
+            f.appProperties = appProperties
             ok++
             thumbEntries.push({ oldName: f.name, success: true })
-            window.dispatchEvent(new CustomEvent('br:video-thumb', { detail: { id: f.id, url: URL.createObjectURL(jpeg) } }))
+            window.dispatchEvent(new CustomEvent('br:video-thumb', { detail: { id: f.id, url: URL.createObjectURL(jpeg), appProperties } }))
           } catch (err) {
             failed++
             thumbEntries.push({ oldName: f.name, success: false, error: err.message })

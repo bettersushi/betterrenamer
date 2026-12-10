@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { setFileThumbnail } from '../drive'
+import { saveBrVideoThumb } from '../drive'
 
 const MAX_THUMB_WIDTH = 1600
 const MAX_THUMB_BYTES = 1.9 * 1024 * 1024
@@ -51,7 +51,7 @@ async function captureCropped(video, rect, displayW, displayH) {
 /**
  * Dialog anteprima video: "Rigenera veloce" (job in coda) oppure "Personalizza"
  * (scegli il fotogramma sulla barra e ritaglia trascinando sulla mini anteprima).
- * Scrive solo l'anteprima Drive (contentHints): il video non viene modificato.
+ * Salva il JPEG in "Zzz/_thumbs" e collega il video con appProperties: il video non viene modificato.
  */
 export default function VideoThumbPickerModal({ file, auth, onClose, onQuick, onSaved }) {
   const [custom, setCustom] = useState(false)
@@ -149,8 +149,8 @@ export default function VideoThumbPickerModal({ file, auth, onClose, onQuick, on
     try {
       v.pause()
       const jpeg = await captureCropped(v, rect, box.w, box.h)
-      await setFileThumbnail(auth.accessToken, file.id, jpeg)
-      onSaved(file.id, URL.createObjectURL(jpeg))
+      const appProperties = await saveBrVideoThumb(auth.accessToken, file, jpeg)
+      onSaved(file.id, URL.createObjectURL(jpeg), appProperties)
     } catch (e) {
       setError(e.message)
       setSaving(false)
@@ -193,11 +193,6 @@ export default function VideoThumbPickerModal({ file, auth, onClose, onQuick, on
               ✂︎ Personalizza
               <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>Scegli il fotogramma e ritaglia</div>
             </button>
-            {file.thumbnailLink && (
-              <div style={{ fontSize: 10.5, color: 'var(--text-muted)', lineHeight: 1.45, marginTop: 2 }}>
-                Questo video ha già un’anteprima Drive: Drive potrebbe continuare a usare la sua.
-              </div>
-            )}
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
