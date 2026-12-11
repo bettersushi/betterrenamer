@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch'
 import './QuickLookModal.css'
 
@@ -116,7 +116,7 @@ const ZOOM_STEP = 25
 const ZOOM_MIN = 25
 const ZOOM_MAX = 400
 
-function FilePreview({ file, token, loop = false, onLoopChange, fullscreen = false }) {
+function FilePreview({ file, token, loop = false, onLoopChange, big = false }) {
   const [ready, setReady] = useState(false)
   const [realAspectRatio, setRealAspectRatio] = useState(null)
   // Loop video: preferenza ricordata; a fine riproduzione compare il tasto "Riproduci in loop"
@@ -141,7 +141,8 @@ function FilePreview({ file, token, loop = false, onLoopChange, fullscreen = fal
   const computeFitScale = () => {
     const c = containerRef.current
     if (!c || !naturalSize) return 1
-    return Math.min(c.clientWidth / naturalSize.w, c.clientHeight / naturalSize.h, 1)
+    const fit = Math.min(c.clientWidth / naturalSize.w, c.clientHeight / naturalSize.h)
+    return big ? fit : Math.min(fit, 1) // "Grande": ingrandisce oltre la dimensione reale, senza crop
   }
   const computeWidthScale = () => {
     const c = containerRef.current
@@ -190,6 +191,14 @@ function FilePreview({ file, token, loop = false, onLoopChange, fullscreen = fal
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [naturalSize])
 
+  // Attivando/disattivando "Grande" il contenitore cambia misura: rifaccio l'Adatta
+  useEffect(() => {
+    if (!naturalSize || !transformRef.current) return
+    const t = setTimeout(() => applyScale(computeFitScale(), 'contain', 150), 30)
+    return () => clearTimeout(t)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [big])
+
   // ricalcola il fit attivo al resize della finestra (non per lo zoom manuale)
   useEffect(() => {
     const onResize = () => {
@@ -233,10 +242,10 @@ function FilePreview({ file, token, loop = false, onLoopChange, fullscreen = fal
     const vh = file.videoMediaMetadata?.height
     const aspectRatio = realAspectRatio || (vw && vh ? `${vw} / ${vh}` : undefined)
     return (
-      <div style={fullscreen ? {
-        // Zoom al 100% del monitor: stesso <video> (nessun riavvio), proporzioni intatte, niente crop
-        position: 'fixed', inset: 0, zIndex: 3000, background: '#000',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
+      <div style={big ? {
+        // "Grande": il video riempie tutta l'area del QuickLook (contain: niente crop)
+        position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center',
+        width: '100%', height: 'calc(100vh - 90px)',
       } : {
         position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%',
         ...(aspectRatio ? { aspectRatio, maxHeight: 'calc(100vh - 120px)', maxWidth: '100%' } : { height: 'calc(100vh - 120px)' }),
@@ -263,8 +272,8 @@ function FilePreview({ file, token, loop = false, onLoopChange, fullscreen = fal
             if (v.videoWidth && v.videoHeight) setRealAspectRatio(`${v.videoWidth} / ${v.videoHeight}`)
           }}
           onCanPlay={() => setReady(true)}
-          style={fullscreen ? {
-            width: '100%', height: '100%', objectFit: 'contain', background: '#000',
+          style={big ? {
+            width: '100%', height: '100%', objectFit: 'contain', borderRadius: 8,
             display: ready ? 'block' : 'none', position: 'relative', zIndex: 1,
           } : {
             maxWidth: '100%', maxHeight: 'calc(100vh - 120px)', borderRadius: 8, background: '#111',
@@ -297,7 +306,7 @@ function FilePreview({ file, token, loop = false, onLoopChange, fullscreen = fal
   }
 
   return (
-    <div ref={containerRef} style={{ position: 'relative', width: '100%', height: 'calc(100vh - 120px)', overflow: 'hidden', borderRadius: 8 }}>
+    <div ref={containerRef} style={{ position: 'relative', width: '100%', height: big ? 'calc(100vh - 90px)' : 'calc(100vh - 120px)', overflow: 'hidden', borderRadius: 8 }}>
       {/* blur placeholder */}
       {!ready && thumb && (
         <img
@@ -433,8 +442,9 @@ export default function QuickLookModal({ files, auth, onClose, onPrev, onNext, c
   const [videoLoop, setVideoLoopState] = useState(() => localStorage.getItem('br_video_loop') === '1')
   const setVideoLoop = (v) => { setVideoLoopState(v); localStorage.setItem('br_video_loop', v ? '1' : '0') }
   const [masonryCols, setMasonryCols] = useState(() => computeMasonryCols())
-  // Zoom al 100% del monitor per video e GIF (contain: niente crop)
-  const [mediaFull, setMediaFull] = useState(false)
+  // "Grande" per video e GIF: riempie l'area del QuickLook (header e toolbar restano). Ricordato.
+  const [bigMedia, setBigMediaState] = useState(() => localStorage.getItem('br_ql_big') === '1')
+  const setBigMedia = (v) => { setBigMediaState(v); localStorage.setItem('br_ql_big', v ? '1' : '0') }
   const [focusedIndex, setFocusedIndex] = useState(null)
 
   const isGridFocused = files && files.length > 1 && focusedIndex !== null
@@ -447,44 +457,20 @@ export default function QuickLookModal({ files, auth, onClose, onPrev, onNext, c
 
   useEffect(() => { setFocusedIndex(null) }, [files])
 
-  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement
-  const exitMediaFull = useCallback(() => {
-    setMediaFull(false)
-    if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)
-  }, [])
-  const toggleMediaFull = useCallback(() => {
-    if (mediaFull) { exitMediaFull(); return }
-    setMediaFull(true)
-    // Schermo intero vero (copre tutto il monitor); se il browser non lo consente resta a tutta finestra
-    const el = document.documentElement
-    const req = el.requestFullscreen || el.webkitRequestFullscreen
-    if (req) Promise.resolve(req.call(el)).catch(() => {})
-  }, [mediaFull, exitMediaFull])
-  useEffect(() => {
-    // Esc del browser chiude lo schermo intero: esco anche dallo zoom
-    const onFs = () => { if (!fsEl()) setMediaFull(false) }
-    document.addEventListener('fullscreenchange', onFs)
-    document.addEventListener('webkitfullscreenchange', onFs)
-    return () => { document.removeEventListener('fullscreenchange', onFs); document.removeEventListener('webkitfullscreenchange', onFs) }
-  }, [])
-  // Cambiando file (frecce) lo zoom resta se il nuovo è video/GIF, altrimenti esce
   const activeIsZoomable = !!activeFile && (isVideo(activeFile) || isGif(activeFile))
-  useEffect(() => { if (mediaFull && !activeIsZoomable) exitMediaFull() }, [mediaFull, activeIsZoomable, exitMediaFull])
-  // Chiudendo il QuickLook esco dallo schermo intero
-  useEffect(() => () => { if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document) }, [])
+  const isBig = bigMedia && activeIsZoomable
 
   useEffect(() => {
     const handler = (e) => {
-      if (mediaFull && e.key === 'Escape') { e.preventDefault(); exitMediaFull(); return }
-      if (activeIsZoomable && (e.key === 'f' || e.key === 'F')) { e.preventDefault(); toggleMediaFull(); return }
-      if (mediaFull && e.key === ' ') return // spazio: play/pausa del video, non chiude
+      if (activeIsZoomable && (e.key === 'f' || e.key === 'F')) { e.preventDefault(); setBigMedia(!bigMedia); return }
       if (e.key === 'Escape' || e.key === ' ') { e.preventDefault(); onClose() }
       if (hasNav && e.key === 'ArrowLeft') { e.preventDefault(); goPrev() }
       if (hasNav && e.key === 'ArrowRight') { e.preventDefault(); goNext() }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [onClose, goPrev, goNext, hasNav, mediaFull, exitMediaFull, toggleMediaFull, activeIsZoomable])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onClose, goPrev, goNext, hasNav, bigMedia, activeIsZoomable])
 
   useEffect(() => {
     const onResize = () => setMasonryCols(computeMasonryCols())
@@ -544,28 +530,18 @@ export default function QuickLookModal({ files, auth, onClose, onPrev, onNext, c
         style={{ flex: 1, overflow: 'auto', padding: '16px', display: 'flex', alignItems: (files.length > 1 && !isGridFocused) ? 'flex-start' : 'center', justifyContent: 'center' }}
       >
         {(files.length === 1 || isGridFocused) ? (
-          <div className="ql-img-wrap">
-            <FilePreview file={activeFile} token={token} loop={videoLoop} onLoopChange={setVideoLoop} fullscreen={mediaFull && isVideo(activeFile)} />
-            {mediaFull && isGif(activeFile) && (
-              <div className="ql-media-full" onDoubleClick={exitMediaFull}>
-                <img src={imgSrc(activeFile, token)} alt={activeFile.name} />
-              </div>
-            )}
-            {mediaFull && (
-              <button className="ql-media-full-exit" onClick={e => { e.stopPropagation(); exitMediaFull() }} title="Esci dallo zoom (Esc o F)">
-                <IShrink />
-              </button>
-            )}
+          <div className={`ql-img-wrap${isBig ? ' big' : ''}`}>
+            <FilePreview file={activeFile} token={token} loop={videoLoop} onLoopChange={setVideoLoop} big={isBig} />
             {(hasActions || activeIsZoomable) && (
               <div className="ql-actions" onClick={e => e.stopPropagation()}>
                 {activeIsZoomable && (
                   <div className="ql-round-group">
                     <button
-                      className="ql-loop-btn"
-                      onClick={e => { e.stopPropagation(); toggleMediaFull() }}
-                      title="Zoom al 100% del monitor (F)"
+                      className={`ql-loop-btn${isBig ? ' active' : ''}`}
+                      onClick={e => { e.stopPropagation(); setBigMedia(!bigMedia) }}
+                      title={isBig ? 'Dimensione normale (F)' : 'Ingrandisci a tutta area (F)'}
                     >
-                      <IExpand />
+                      {isBig ? <IShrink /> : <IExpand />}
                     </button>
                     {isVideo(activeFile) && (
                       <button
