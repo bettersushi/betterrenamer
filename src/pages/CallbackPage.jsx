@@ -31,7 +31,9 @@ export default function CallbackPage({ onLogin }) {
           name: tokenData.name,
         })
 
-        navigate('/')
+        const after = sessionStorage.getItem('br_after_login')
+        sessionStorage.removeItem('br_after_login')
+        navigate(after && after.startsWith('/') ? after : '/')
       } catch (err) {
         setError('Errore durante l\'autenticazione: ' + err.message)
         setLoading(false)

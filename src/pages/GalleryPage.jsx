@@ -1,0 +1,219 @@
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import { useParams } from 'react-router-dom'
+import { getFolderInfo, listFilesRecursive } from '../drive'
+import './GalleryPage.css'
+
+// Galleria GIF di una cartella Drive (sottocartelle incluse), aperta da
+// /galleria/<folderId>. Le GIF si scaricano dal browser direttamente da Drive
+// (niente proxy: le GIF possono superare il limite di risposta delle function)
+// in modo lazy, max MAX_CONCURRENT alla volta, e diventano object URL.
+
+const MAX_CONCURRENT = 4
+const isGif = (f) => f.mimeType === 'image/gif' || /\.gif$/i.test(f.name || '')
+const naturalSort = (a, b) => a.localeCompare(b, 'it', { numeric: true, sensitivity: 'base' })
+
+export default function GalleryPage({ auth, onTokenRefresh }) {
+  const { folderId } = useParams()
+  const tokenRef = useRef(auth?.accessToken)
+  tokenRef.current = auth?.accessToken
+  const refreshRef = useRef(null)
+
+  const [folderName, setFolderName] = useState('')
+  const [groups, setGroups] = useState(null) // [{folderId, folderName, files}]
+  const [status, setStatus] = useState('Carico la cartella…')
+  const [error, setError] = useState('')
+  const [srcs, setSrcs] = useState({}) // id -> objectURL | 'error'
+  const [lightbox, setLightbox] = useState(null) // indice in allFiles
+  const [copied, setCopied] = useState(false)
+
+  // Rinnova il token una sola volta anche se più richieste ricevono 401 insieme.
+  const refreshToken = useCallback(async () => {
+    if (!refreshRef.current) {
+      refreshRef.current = Promise.resolve(onTokenRefresh?.())
+        .then(t => { if (t) tokenRef.current = t; return t })
+        .finally(() => { setTimeout(() => { refreshRef.current = null }, 2000) })
+    }
+    return refreshRef.current
+  }, [onTokenRefresh])
+
+  const withAuth = useCallback(async (fn) => {
+    try { return await fn(tokenRef.current) } catch (e) {
+      if (e?.status !== 401) throw e
+      const t = await refreshToken()
+      if (!t) throw e
+      return fn(t)
+    }
+  }, [refreshToken])
+
+  // Caricamento elenco
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        const info = await withAuth(t => getFolderInfo(t, folderId))
+        if (cancelled) return
+        setFolderName(info?.name || '')
+        document.title = `GIF · ${info?.name || 'Galleria'}`
+        const res = await withAuth(t => listFilesRecursive(t, folderId, info?.name || '', true,
+          (name, n) => !cancelled && setStatus(`Cerco GIF… ${name} (${n} file)`)))
+        if (cancelled) return
+        const gs = res
+          .map(g => ({ ...g, files: g.files.filter(isGif).sort((a, b) => naturalSort(a.name, b.name)) }))
+          .filter(g => g.files.length > 0)
+          .sort((a, b) => (a.folderId === folderId ? -1 : b.folderId === folderId ? 1 : naturalSort(a.folderName, b.folderName)))
+        setGroups(gs)
+      } catch (e) {
+        if (!cancelled) setError(e?.status === 404 ? 'Cartella non trovata o non accessibile con questo account.' : (e?.message || 'Errore'))
+      }
+    })()
+    return () => { cancelled = true }
+  }, [folderId, withAuth])
+
+  const allFiles = useMemo(() => (groups || []).flatMap(g => g.files), [groups])
+
+  // ── Download lazy con coda a concorrenza limitata ──
+  const queueRef = useRef([])
+  const activeRef = useRef(0)
+  const requestedRef = useRef(new Set())
+  const urlsRef = useRef([])
+
+  const pump = useCallback(() => {
+    while (activeRef.current < MAX_CONCURRENT && queueRef.current.length) {
+      const id = queueRef.current.shift()
+      activeRef.current++
+      withAuth(async (t) => {
+        const r = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media`, {
+          headers: { Authorization: `Bearer ${t}` },
+        })
+        if (r.status === 401) throw Object.assign(new Error('401'), { status: 401 })
+        if (!r.ok) throw new Error(String(r.status))
+        return r.blob()
+      })
+        .then(blob => {
+          const url = URL.createObjectURL(blob)
+          urlsRef.current.push(url)
+          setSrcs(s => ({ ...s, [id]: url }))
+        })
+        .catch(() => setSrcs(s => ({ ...s, [id]: 'error' })))
+        .finally(() => { activeRef.current--; pump() })
+    }
+  }, [withAuth])
+
+  const request = useCallback((id, priority = false) => {
+    if (requestedRef.current.has(id)) {
+      // già in coda: se serve subito (lightbox) la porto in testa
+      if (priority) {
+        const i = queueRef.current.indexOf(id)
+        if (i > 0) { queueRef.current.splice(i, 1); queueRef.current.unshift(id) }
+      }
+      return
+    }
+    requestedRef.current.add(id)
+    if (priority) queueRef.current.unshift(id); else queueRef.current.push(id)
+    pump()
+  }, [pump])
+
+  useEffect(() => () => { urlsRef.current.forEach(u => URL.revokeObjectURL(u)) }, [])
+
+  // ── Lightbox: tastiera ──
+  useEffect(() => {
+    if (lightbox == null) return
+    const f = allFiles[lightbox]
+    if (f) request(f.id, true)
+    const next = allFiles[lightbox + 1]
+    if (next) request(next.id)
+    const onKey = (e) => {
+      if (e.key === 'Escape') setLightbox(null)
+      else if (e.key === 'ArrowRight') setLightbox(i => Math.min(allFiles.length - 1, i + 1))
+      else if (e.key === 'ArrowLeft') setLightbox(i => Math.max(0, i - 1))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [lightbox, allFiles, request])
+
+  const copyLink = async () => {
+    try { await navigator.clipboard.writeText(window.location.href); setCopied(true); setTimeout(() => setCopied(false), 1600) } catch { /* ignore */ }
+  }
+
+  const indexOf = useMemo(() => {
+    const m = new Map(); allFiles.forEach((f, i) => m.set(f.id, i)); return m
+  }, [allFiles])
+
+  const lbFile = lightbox != null ? allFiles[lightbox] : null
+
+  return (
+    <div className="gallery-page">
+      <header className="gallery-header">
+        <div className="gallery-title">
+          <h1>{folderName || 'Galleria GIF'}</h1>
+          {groups && <span className="gallery-count">{allFiles.length} GIF{groups.length > 1 ? ` · ${groups.length} cartelle` : ''}</span>}
+        </div>
+        <div className="gallery-actions">
+          <button className="gallery-btn" onClick={copyLink}>{copied ? 'Link copiato ✓' : 'Copia link'}</button>
+          <a className="gallery-btn" href="/search">Apri BR</a>
+        </div>
+      </header>
+
+      {error && <div className="gallery-empty">{error}</div>}
+      {!error && !groups && <div className="gallery-empty"><span className="gallery-spinner" />{status}</div>}
+      {!error && groups && allFiles.length === 0 && <div className="gallery-empty">Nessuna GIF in questa cartella.</div>}
+
+      {groups?.map(g => (
+        <section key={g.folderId} className="gallery-section">
+          {groups.length > 1 && <h2>{g.folderName}<span>{g.files.length}</span></h2>}
+          <div className="gallery-grid">
+            {g.files.map(f => (
+              <GifCard key={f.id} file={f} src={srcs[f.id]} onVisible={request} onOpen={() => setLightbox(indexOf.get(f.id))} />
+            ))}
+          </div>
+        </section>
+      ))}
+
+      {lbFile && (
+        <div className="gallery-lightbox" onClick={() => setLightbox(null)}>
+          <div className="gallery-lb-stage" onClick={e => e.stopPropagation()}>
+            {srcs[lbFile.id] && srcs[lbFile.id] !== 'error'
+              ? <img src={srcs[lbFile.id]} alt={lbFile.name} />
+              : srcs[lbFile.id] === 'error' ? <div className="gallery-lb-msg">Impossibile caricare la GIF</div>
+              : <div className="gallery-lb-msg"><span className="gallery-spinner" />Carico…</div>}
+          </div>
+          <div className="gallery-lb-bar" onClick={e => e.stopPropagation()}>
+            <span>{lbFile.name}</span>
+            <span className="gallery-lb-idx">{lightbox + 1} / {allFiles.length}</span>
+          </div>
+          {lightbox > 0 && <button className="gallery-lb-nav prev" onClick={e => { e.stopPropagation(); setLightbox(i => i - 1) }} aria-label="Precedente">‹</button>}
+          {lightbox < allFiles.length - 1 && <button className="gallery-lb-nav next" onClick={e => { e.stopPropagation(); setLightbox(i => i + 1) }} aria-label="Successiva">›</button>}
+          <button className="gallery-lb-close" onClick={() => setLightbox(null)} aria-label="Chiudi">✕</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function GifCard({ file, src, onVisible, onOpen }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || src) return
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some(e => e.isIntersecting)) { onVisible(file.id); io.disconnect() }
+    }, { rootMargin: '400px 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [file.id, src, onVisible])
+
+  const ready = src && src !== 'error'
+  return (
+    <figure ref={ref} className="gallery-card" onClick={onOpen} title={file.name}>
+      <div className="gallery-media">
+        {ready
+          ? <img src={src} alt={file.name} />
+          : file.thumbnailLink && src !== 'error'
+            ? <img className="gallery-placeholder" src={file.thumbnailLink} alt="" referrerPolicy="no-referrer" />
+            : <div className="gallery-skeleton">{src === 'error' ? 'Errore' : ''}</div>}
+        {!ready && src !== 'error' && <span className="gallery-spinner gallery-card-spinner" />}
+      </div>
+      <figcaption>{file.name.replace(/\.gif$/i, '')}</figcaption>
+    </figure>
+  )
+}

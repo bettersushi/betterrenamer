@@ -5,6 +5,7 @@ import LoginPage from './pages/LoginPage'
 import CallbackPage from './pages/CallbackPage'
 import LogsPage from './pages/LogsPage'
 import SearchPage from './pages/SearchPage'
+import GalleryPage from './pages/GalleryPage'
 import { VideoMontageProvider, useVideoMontage } from './context/VideoMontageContext'
 import VideoMontageBalloon from './components/VideoMontageBalloon'
 import { RenameQueueProvider } from './context/RenameQueueContext'
@@ -55,6 +56,13 @@ function PageFade({ children }) {
   )
 }
 
+// Ricorda la pagina richiesta (es. una galleria aperta da link) e ci torna dopo il login.
+function LoginRedirect() {
+  const location = useLocation()
+  sessionStorage.setItem('br_after_login', location.pathname + location.search)
+  return <Navigate to="/login" />
+}
+
 function AnimatedRoutes({ auth, handleLogin, handleLogout, isDark, setIsDark, colorScheme, handleScheme, handleTokenRefresh }) {
   const location = useLocation()
   return (
@@ -65,6 +73,7 @@ function AnimatedRoutes({ auth, handleLogin, handleLogout, isDark, setIsDark, co
         <Route path="/" element={<Navigate to="/search" />} />
         <Route path="/logs" element={auth ? <PageFade><LogsPage onLogout={handleLogout} /></PageFade> : <Navigate to="/login" />} />
         <Route path="/search" element={auth ? <PageFade><SearchPage auth={auth} onLogout={handleLogout} isDark={isDark} onToggleTheme={() => setIsDark(d => !d)} colorScheme={colorScheme} onChangeScheme={handleScheme} onTokenRefresh={handleTokenRefresh} /></PageFade> : <Navigate to="/login" />} />
+        <Route path="/galleria/:folderId" element={auth ? <GalleryPage auth={auth} onTokenRefresh={handleTokenRefresh} /> : <LoginRedirect />} />
         <Route path="*" element={<Navigate to="/search" />} />
       </Routes>
     </AnimatePresence>

@@ -2161,6 +2161,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
             onBetterRenamer: (f) => openBetterRenamerForFolder(f),
             onVideoToGif: (f) => setGifConvertSource({ folder: { id: f.id, name: f.name } }),
             onVideoThumbs: (f) => enqueueVideoThumbs({ folder: { id: f.id, name: f.name } }),
+            onGifGallery: (f) => window.open(`/galleria/${f.id}`, '_blank', 'noopener'),
             onColor: (f, hexColor) => handleColorFolder(f, hexColor),
             onDelete: async (f) => {
               if (!window.confirm(`Elimina la cartella "${f.name}"?`)) return

@@ -28,7 +28,7 @@ export default function FolderContextMenu({ folder, x, y, onClose, actions }) {
   }, [onClose])
 
   const menuW = 200
-  const menuH = 295
+  const menuH = 330
   const adjustedX = Math.min(x, window.innerWidth - menuW)
   const adjustedY = Math.min(y, window.innerHeight - menuH)
 
@@ -110,6 +110,7 @@ export default function FolderContextMenu({ folder, x, y, onClose, actions }) {
             {actions.onBetterRenamer && sep}
             {actions.onBetterRenamer && item(IWand, 'Better Renamer…', () => actions.onBetterRenamer(folder))}
             {actions.onVideoToGif && item(IGif, 'Converti video in GIF…', () => actions.onVideoToGif(folder))}
+            {actions.onGifGallery && item(IGif, 'Apri galleria GIF', () => actions.onGifGallery(folder))}
             {actions.onVideoThumbs && item(IThumb, 'Genera anteprime video mancanti', () => actions.onVideoThumbs(folder))}
             <button
               onClick={() => setShowColors(true)}
