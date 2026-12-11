@@ -157,3 +157,45 @@
   border-radius: 8px;
   background: #111;
 }
+
+/* Zoom + loop: tondi, raggruppati e staccati dalla toolbar sotto */
+.ql-round-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.ql-round-group .ql-loop-btn { margin-bottom: 0; }
+
+/* GIF al 100% del monitor, proporzioni intatte (contain: niente crop) */
+.ql-media-full {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ql-media-full img { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+.ql-media-full-exit {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 3001;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.35;
+  transition: opacity 0.2s, background 0.15s;
+}
+.ql-media-full-exit:hover { opacity: 1; background: rgba(0, 0, 0, 0.85); }

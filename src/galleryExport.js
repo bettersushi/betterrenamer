@@ -40,7 +40,11 @@ const STYLE = `
 #lb.on{display:flex}#lb img{max-width:92vw;max-height:84vh;object-fit:contain;cursor:default}
 #lbt{margin-top:14px;font-size:13px;color:#d4d6db;display:flex;gap:14px}#lbt i{font-style:normal;color:#8b8f98}
 .n{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;font-size:28px;line-height:1;cursor:pointer}
-.n:hover{background:rgba(255,255,255,.2)}#p{left:18px}#nx{right:18px}
+.n:hover,#fs:hover,#x:hover{background:rgba(255,255,255,.2)}#p{left:18px}#nx{right:18px}
+#fs,#x{position:absolute;top:18px;width:36px;height:36px;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:15px}
+#fs{right:62px}#x{right:18px}
+#lb.full{background:#000}#lb.full img{width:100vw;height:100vh;max-width:none;max-height:none}#lb.full #lbt{display:none}
+#lb.full .n,#lb.full #fs,#lb.full #x{opacity:0;transition:opacity .2s;background:rgba(0,0,0,.45)}#lb.full:hover .n,#lb.full:hover #fs,#lb.full:hover #x{opacity:1}
 #lock{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
 #lock form{display:flex;flex-direction:column;gap:12px;width:280px;text-align:center}
 #lock h1{font-size:17px;font-weight:600;margin:0 0 4px}
@@ -62,12 +66,19 @@ layout();window.addEventListener('resize',layout);
 var lb=document.getElementById('lb'),li=lb.querySelector('img'),lt=document.getElementById('lbn'),lx=document.getElementById('lbi'),cur=-1;
 function show(i){cur=i;var im=items[i];li.src=im.src;lt.textContent=im.alt;lx.textContent=(i+1)+' / '+items.length;
 document.getElementById('p').style.display=i>0?'':'none';document.getElementById('nx').style.display=i<items.length-1?'':'none';lb.classList.add('on')}
-function close(){lb.classList.remove('on');li.removeAttribute('src');cur=-1}
+function fsEl(){return document.fullscreenElement||document.webkitFullscreenElement}
+function setFull(v){lb.classList.toggle('full',v)}
+function toggleFull(){if(fsEl()){(document.exitFullscreen||document.webkitExitFullscreen).call(document);return}
+var r=lb.requestFullscreen||lb.webkitRequestFullscreen;if(r)Promise.resolve(r.call(lb)).catch(function(){setFull(!lb.classList.contains('full'))});else setFull(!lb.classList.contains('full'))}
+document.addEventListener('fullscreenchange',function(){setFull(!!fsEl())});document.addEventListener('webkitfullscreenchange',function(){setFull(!!fsEl())});
+function close(){if(fsEl())(document.exitFullscreen||document.webkitExitFullscreen).call(document);setFull(false);lb.classList.remove('on');li.removeAttribute('src');cur=-1}
 items.forEach(function(im,i){im.addEventListener('click',function(){show(i)})});
-lb.addEventListener('click',close);li.addEventListener('click',function(e){e.stopPropagation()});
+lb.addEventListener('click',close);li.addEventListener('click',function(e){e.stopPropagation()});li.addEventListener('dblclick',toggleFull);
+document.getElementById('fs').addEventListener('click',function(e){e.stopPropagation();toggleFull()});
+document.getElementById('x').addEventListener('click',function(e){e.stopPropagation();close()});
 document.getElementById('p').addEventListener('click',function(e){e.stopPropagation();show(cur-1)});
 document.getElementById('nx').addEventListener('click',function(e){e.stopPropagation();show(cur+1)});
-document.addEventListener('keydown',function(e){if(cur<0)return;if(e.key==='Escape')close();
+document.addEventListener('keydown',function(e){if(cur<0)return;if(e.key==='Escape'){if(!fsEl())close()}else if(e.key==='f'||e.key==='F')toggleFull();
 else if(e.key==='ArrowRight'&&cur<items.length-1)show(cur+1);else if(e.key==='ArrowLeft'&&cur>0)show(cur-1)});
 }
 `
@@ -111,7 +122,9 @@ err.textContent=(e&&e.name==='OperationError')?'Password errata':'Errore di aper
 `
 
 const LIGHTBOX = `<div id="lb"><img alt=""><div id="lbt"><span id="lbn"></span><i id="lbi"></i></div>`
-  + `<button class="n" id="p" aria-label="Precedente">‹</button><button class="n" id="nx" aria-label="Successiva">›</button></div>`
+  + `<button class="n" id="p" aria-label="Precedente">‹</button><button class="n" id="nx" aria-label="Successiva">›</button>`
+  + `<button id="fs" title="Schermo intero al 100% (F)" aria-label="Schermo intero"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6"/></svg></button>`
+  + `<button id="x" aria-label="Chiudi">✕</button></div>`
 
 const ratioOf = (f) => {
   const w = f.imageMediaMetadata?.width, h = f.imageMediaMetadata?.height

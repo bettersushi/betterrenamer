@@ -127,6 +127,29 @@ export default function GalleryPage({ auth, onTokenRefresh }) {
 
   useEffect(() => () => { urlsRef.current.forEach(u => URL.revokeObjectURL(u)) }, [])
 
+  // ── Schermo intero al 100% del monitor (Fullscreen API; su iPhone solo a tutta finestra) ──
+  const lbRef = useRef(null)
+  const [full, setFull] = useState(false)
+  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement
+  const toggleFull = useCallback(() => {
+    const el = lbRef.current
+    if (fsEl()) { (document.exitFullscreen || document.webkitExitFullscreen)?.call(document); return }
+    const req = el && (el.requestFullscreen || el.webkitRequestFullscreen)
+    if (req) Promise.resolve(req.call(el)).catch(() => setFull(f => !f))
+    else setFull(f => !f)
+  }, [])
+  useEffect(() => {
+    const onFs = () => setFull(!!fsEl())
+    document.addEventListener('fullscreenchange', onFs)
+    document.addEventListener('webkitfullscreenchange', onFs)
+    return () => { document.removeEventListener('fullscreenchange', onFs); document.removeEventListener('webkitfullscreenchange', onFs) }
+  }, [])
+  const closeLightbox = useCallback(() => {
+    if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)
+    setFull(false)
+    setLightbox(null)
+  }, [])
+
   // ── Lightbox: tastiera ──
   useEffect(() => {
     if (lightbox == null) return
@@ -135,13 +158,14 @@ export default function GalleryPage({ auth, onTokenRefresh }) {
     const next = allFiles[lightbox + 1]
     if (next) request(next.id)
     const onKey = (e) => {
-      if (e.key === 'Escape') setLightbox(null)
+      if (e.key === 'Escape') { if (!fsEl()) closeLightbox() }
+      else if (e.key === 'f' || e.key === 'F') toggleFull()
       else if (e.key === 'ArrowRight') setLightbox(i => Math.min(allFiles.length - 1, i + 1))
       else if (e.key === 'ArrowLeft') setLightbox(i => Math.max(0, i - 1))
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [lightbox, allFiles, request])
+  }, [lightbox, allFiles, request, closeLightbox, toggleFull])
 
   const copyLink = async () => {
     try { await navigator.clipboard.writeText(window.location.href); setCopied(true); setTimeout(() => setCopied(false), 1600) } catch { /* ignore */ }
@@ -261,10 +285,10 @@ export default function GalleryPage({ auth, onTokenRefresh }) {
       )}
 
       {lbFile && (
-        <div className="gallery-lightbox" onClick={() => setLightbox(null)}>
+        <div ref={lbRef} className={`gallery-lightbox${full ? ' full' : ''}`} onClick={closeLightbox}>
           <div className="gallery-lb-stage" onClick={e => e.stopPropagation()}>
             {srcs[lbFile.id] && srcs[lbFile.id] !== 'error'
-              ? <img src={srcs[lbFile.id]} alt={lbFile.name} />
+              ? <img src={srcs[lbFile.id]} alt={lbFile.name} onDoubleClick={toggleFull} title="Doppio clic o F: schermo intero" />
               : srcs[lbFile.id] === 'error' ? <div className="gallery-lb-msg">Impossibile caricare la GIF</div>
               : <div className="gallery-lb-msg"><span className="gallery-spinner" />Carico…</div>}
           </div>
@@ -274,7 +298,13 @@ export default function GalleryPage({ auth, onTokenRefresh }) {
           </div>
           {lightbox > 0 && <button className="gallery-lb-nav prev" onClick={e => { e.stopPropagation(); setLightbox(i => i - 1) }} aria-label="Precedente">‹</button>}
           {lightbox < allFiles.length - 1 && <button className="gallery-lb-nav next" onClick={e => { e.stopPropagation(); setLightbox(i => i + 1) }} aria-label="Successiva">›</button>}
-          <button className="gallery-lb-close" onClick={() => setLightbox(null)} aria-label="Chiudi">✕</button>
+          <button className="gallery-lb-full" onClick={e => { e.stopPropagation(); toggleFull() }}
+            aria-label={full ? 'Esci da schermo intero' : 'Schermo intero'} title={full ? 'Esci da schermo intero (F)' : 'Schermo intero al 100% (F)'}>
+            {full
+              ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6"/></svg>
+              : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6"/></svg>}
+          </button>
+          <button className="gallery-lb-close" onClick={e => { e.stopPropagation(); closeLightbox() }} aria-label="Chiudi">✕</button>
         </div>
       )}
     </div>
