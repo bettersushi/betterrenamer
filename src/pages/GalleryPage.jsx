@@ -72,14 +72,18 @@ export default function GalleryPage({ auth, onTokenRefresh }) {
   const allFiles = useMemo(() => (groups || []).flatMap(g => g.files), [groups])
 
   // ── Download lazy con coda a concorrenza limitata ──
+  // queueRef: [{ id, y, x }] — si scarica sempre la più in alto (poi la più a sinistra),
+  // così la pagina si riempie riga per riga. y = -Infinity per la lightbox (precedenza assoluta).
   const queueRef = useRef([])
+  const pumpScheduled = useRef(false)
   const activeRef = useRef(0)
   const requestedRef = useRef(new Set())
   const urlsRef = useRef([])
 
   const pump = useCallback(() => {
     while (activeRef.current < MAX_CONCURRENT && queueRef.current.length) {
-      const id = queueRef.current.shift()
+      queueRef.current.sort((a, b) => a.y - b.y || a.x - b.x)
+      const { id } = queueRef.current.shift()
       activeRef.current++
       withAuth(async (t) => {
         const r = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media`, {
@@ -99,18 +103,23 @@ export default function GalleryPage({ auth, onTokenRefresh }) {
     }
   }, [withAuth])
 
-  const request = useCallback((id, priority = false) => {
+  const request = useCallback((id, priority = false, pos = null) => {
+    const y = priority ? -Infinity : (pos?.y ?? Infinity)
+    const x = pos?.x ?? 0
     if (requestedRef.current.has(id)) {
-      // già in coda: se serve subito (lightbox) la porto in testa
-      if (priority) {
-        const i = queueRef.current.indexOf(id)
-        if (i > 0) { queueRef.current.splice(i, 1); queueRef.current.unshift(id) }
-      }
+      // già in coda: se serve subito (lightbox) passa davanti
+      const q = queueRef.current.find(e => e.id === id)
+      if (q && priority) q.y = -Infinity
       return
     }
     requestedRef.current.add(id)
-    if (priority) queueRef.current.unshift(id); else queueRef.current.push(id)
-    pump()
+    queueRef.current.push({ id, y, x })
+    // Raccolgo tutte le caselle diventate visibili nello stesso momento prima di partire,
+    // così l'ordine alto→basso vale anche per il primo gruppo.
+    if (!pumpScheduled.current) {
+      pumpScheduled.current = true
+      requestAnimationFrame(() => { pumpScheduled.current = false; pump() })
+    }
   }, [pump])
 
   useEffect(() => () => { urlsRef.current.forEach(u => URL.revokeObjectURL(u)) }, [])
@@ -215,11 +224,11 @@ export default function GalleryPage({ auth, onTokenRefresh }) {
   )
 }
 
-// 5 colonne sui monitor molto grandi, poi a scalare fino a 2 su mobile
+// 5 colonne sui monitor grandi, poi a scalare fino a 2 su mobile
 function colsFor(w) {
-  if (w >= 2200) return 5
-  if (w >= 1600) return 4
-  if (w >= 1000) return 3
+  if (w >= 1600) return 5
+  if (w >= 1200) return 4
+  if (w >= 800) return 3
   return 2
 }
 
@@ -235,7 +244,12 @@ function GifCard({ file, src, onVisible, onOpen }) {
     const el = ref.current
     if (!el || src) return
     const io = new IntersectionObserver((entries) => {
-      if (entries.some(e => e.isIntersecting)) { onVisible(file.id); io.disconnect() }
+      const e = entries.find(en => en.isIntersecting)
+      if (!e) return
+      // posizione assoluta nella pagina (il contenitore .gallery-page è quello che scorre)
+      const scroller = el.closest('.gallery-page')
+      onVisible(file.id, false, { y: e.boundingClientRect.top + (scroller?.scrollTop || 0), x: e.boundingClientRect.left })
+      io.disconnect()
     }, { rootMargin: '400px 0px' })
     io.observe(el)
     return () => io.disconnect()
@@ -251,7 +265,7 @@ function GifCard({ file, src, onVisible, onOpen }) {
         : file.thumbnailLink && src !== 'error'
           ? <img className="gallery-placeholder" src={file.thumbnailLink} alt="" referrerPolicy="no-referrer" />
           : <div className="gallery-skeleton">{src === 'error' ? 'Errore' : ''}</div>}
-      {!ready && src !== 'error' && <span className="gallery-spinner gallery-card-spinner" />}
+      {!ready && src !== 'error' && <span className="gallery-card-loader"><span className="gallery-spinner" /></span>}
     </div>
   )
 }
