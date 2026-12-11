@@ -134,3 +134,43 @@
   .gallery-chrome-title { display: none; }
   .gallery-lb-nav { width: 36px; height: 36px; font-size: 22px; }
 }
+
+/* Dialog esportazione */
+.gallery-dialog-backdrop {
+  position: fixed; inset: 0; z-index: 50;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex; align-items: center; justify-content: center;
+}
+.gallery-dialog {
+  width: min(400px, 92vw);
+  background: #17191e;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  padding: 20px;
+  display: flex; flex-direction: column; gap: 12px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+.gallery-dialog h3 { margin: 0; font-size: 16px; }
+.gallery-dialog-sub { margin: 0; font-size: 13px; color: #9a9ea8; line-height: 1.45; }
+.gallery-dialog-sub b { color: #e8e9ec; }
+.gallery-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #d4d6db; cursor: pointer; }
+.gallery-pw { display: flex; gap: 6px; }
+.gallery-pw input {
+  flex: 1; min-width: 0;
+  padding: 9px 11px; border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: #0e0f12; color: #fff; font-size: 14px; outline: none;
+}
+.gallery-pw input:focus { border-color: rgba(255, 255, 255, 0.4); }
+.gallery-pw button {
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #d4d6db; border-radius: 10px; padding: 0 10px; font-size: 12px; cursor: pointer;
+}
+.gallery-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.gallery-btn.primary { background: #fff; color: #000; border-color: #fff; font-weight: 600; }
+.gallery-btn.primary:hover { background: #e6e6e6; }
+.gallery-btn:disabled { opacity: 0.45; cursor: default; }
+.gallery-progress { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.gallery-progress-label { font-size: 12px; color: #9a9ea8; }
+.gallery-progress-bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.gallery-progress-bar span { display: block; height: 100%; background: #fff; transition: width 0.2s; }

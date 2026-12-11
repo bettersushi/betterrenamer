@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useParams } from 'react-router-dom'
 import { getFolderInfo, listFilesRecursive } from '../drive'
+import { buildGalleryHtml, downloadBlob } from '../galleryExport'
 import './GalleryPage.css'
 
 // Galleria GIF di una cartella Drive (sottocartelle incluse), aperta da
@@ -80,19 +81,21 @@ export default function GalleryPage({ auth, onTokenRefresh }) {
   const requestedRef = useRef(new Set())
   const urlsRef = useRef([])
 
+  const fetchGif = useCallback((id) => withAuth(async (t) => {
+    const r = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media`, {
+      headers: { Authorization: `Bearer ${t}` },
+    })
+    if (r.status === 401) throw Object.assign(new Error('401'), { status: 401 })
+    if (!r.ok) throw new Error(String(r.status))
+    return r.blob()
+  }), [withAuth])
+
   const pump = useCallback(() => {
     while (activeRef.current < MAX_CONCURRENT && queueRef.current.length) {
       queueRef.current.sort((a, b) => a.y - b.y || a.x - b.x)
       const { id } = queueRef.current.shift()
       activeRef.current++
-      withAuth(async (t) => {
-        const r = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media`, {
-          headers: { Authorization: `Bearer ${t}` },
-        })
-        if (r.status === 401) throw Object.assign(new Error('401'), { status: 401 })
-        if (!r.ok) throw new Error(String(r.status))
-        return r.blob()
-      })
+      fetchGif(id)
         .then(blob => {
           const url = URL.createObjectURL(blob)
           urlsRef.current.push(url)
@@ -101,7 +104,7 @@ export default function GalleryPage({ auth, onTokenRefresh }) {
         .catch(() => setSrcs(s => ({ ...s, [id]: 'error' })))
         .finally(() => { activeRef.current--; pump() })
     }
-  }, [withAuth])
+  }, [fetchGif])
 
   const request = useCallback((id, priority = false, pos = null) => {
     const y = priority ? -Infinity : (pos?.y ?? Infinity)
@@ -175,6 +178,49 @@ export default function GalleryPage({ auth, onTokenRefresh }) {
     return () => { clearTimeout(t); window.removeEventListener('mousemove', onMove); window.removeEventListener('touchstart', onMove) }
   }, [])
 
+  // ── Esporta file .html autonomo (con password opzionale) ──
+  const [exportOpen, setExportOpen] = useState(false)
+  const [exporting, setExporting] = useState(null) // { phase, done, total } | null
+  const srcsRef = useRef(srcs)
+  srcsRef.current = srcs
+
+  const runExport = async ({ password, remember }) => {
+    if (remember && password) localStorage.setItem('br_gallery_pw', password)
+    if (!remember) localStorage.removeItem('br_gallery_pw')
+    const total = allFiles.length
+    const blobs = new Array(total)
+    let done = 0, failed = 0, next = 0
+    setExporting({ phase: 'Scarico le GIF', done: 0, total })
+    const worker = async () => {
+      while (next < total) {
+        const i = next++
+        const f = allFiles[i]
+        const cached = srcsRef.current[f.id]
+        try {
+          blobs[i] = cached && cached !== 'error' ? await (await fetch(cached)).blob() : await fetchGif(f.id)
+        } catch { failed++ }
+        done++
+        setExporting({ phase: 'Scarico le GIF', done, total })
+      }
+    }
+    try {
+      await Promise.all(Array.from({ length: MAX_CONCURRENT }, worker))
+      const entries = allFiles.map((file, i) => ({ file, blob: blobs[i] })).filter(e => e.blob)
+      setExporting({ phase: password ? 'Cifro e creo il file' : 'Creo il file', done: 0, total: entries.length })
+      const html = await buildGalleryHtml(folderName || 'Galleria GIF', entries, {
+        password,
+        onProgress: (d, t) => setExporting({ phase: password ? 'Cifro e creo il file' : 'Creo il file', done: d, total: t }),
+      })
+      downloadBlob(html, `${(folderName || 'Galleria GIF').replace(/[\\/:*?"<>|]/g, '_')} - GIF.html`)
+      setExportOpen(false)
+      if (failed) alert(`${failed} GIF non scaricate: il file contiene le altre ${entries.length}.`)
+    } catch (e) {
+      alert('Errore nella creazione del file: ' + (e?.message || e))
+    } finally {
+      setExporting(null)
+    }
+  }
+
   const lbFile = lightbox != null ? allFiles[lightbox] : null
 
   return (
@@ -183,6 +229,7 @@ export default function GalleryPage({ auth, onTokenRefresh }) {
         <span className="gallery-chrome-title">
           {folderName || 'Galleria GIF'}{groups ? ` · ${allFiles.length} GIF` : ''}
         </span>
+        {allFiles.length > 0 && <button className="gallery-btn" onClick={() => setExportOpen(true)}>Scarica HTML</button>}
         <button className="gallery-btn" onClick={copyLink}>{copied ? 'Link copiato ✓' : 'Copia link'}</button>
         <a className="gallery-btn" href="/search">Apri BR</a>
       </div>
@@ -203,6 +250,16 @@ export default function GalleryPage({ auth, onTokenRefresh }) {
         </div>
       )}
 
+      {exportOpen && (
+        <ExportDialog
+          count={allFiles.length}
+          totalBytes={allFiles.reduce((n, f) => n + (Number(f.size) || 0), 0)}
+          progress={exporting}
+          onCancel={() => !exporting && setExportOpen(false)}
+          onConfirm={runExport}
+        />
+      )}
+
       {lbFile && (
         <div className="gallery-lightbox" onClick={() => setLightbox(null)}>
           <div className="gallery-lb-stage" onClick={e => e.stopPropagation()}>
@@ -220,6 +277,59 @@ export default function GalleryPage({ auth, onTokenRefresh }) {
           <button className="gallery-lb-close" onClick={() => setLightbox(null)} aria-label="Chiudi">✕</button>
         </div>
       )}
+    </div>
+  )
+}
+
+function ExportDialog({ count, totalBytes, progress, onCancel, onConfirm }) {
+  const saved = localStorage.getItem('br_gallery_pw') || ''
+  const [usePw, setUsePw] = useState(true)
+  const [pw, setPw] = useState(saved)
+  const [show, setShow] = useState(false)
+  const [remember, setRemember] = useState(true)
+  const mb = (totalBytes * 1.34) / 1048576 // base64 ≈ +34%
+  const canGo = !progress && (!usePw || pw.length >= 4)
+
+  return (
+    <div className="gallery-dialog-backdrop" onClick={onCancel}>
+      <form className="gallery-dialog" onClick={e => e.stopPropagation()}
+        onSubmit={e => { e.preventDefault(); if (canGo) onConfirm({ password: usePw ? pw : '', remember: usePw && remember }) }}>
+        <h3>Scarica pagina offline</h3>
+        <p className="gallery-dialog-sub">
+          Un unico file .html con tutte le {count} GIF dentro: si apre con doppio clic, anche senza internet.
+          {totalBytes > 0 && <> Peso stimato: <b>{mb < 1 ? '<1' : Math.round(mb)} MB</b>.</>}
+        </p>
+
+        <label className="gallery-check">
+          <input type="checkbox" checked={usePw} onChange={e => setUsePw(e.target.checked)} disabled={!!progress} />
+          Proteggi con password
+        </label>
+        {usePw && (
+          <>
+            <div className="gallery-pw">
+              <input type={show ? 'text' : 'password'} value={pw} onChange={e => setPw(e.target.value)}
+                placeholder="Password (min 4 caratteri)" autoFocus disabled={!!progress} />
+              <button type="button" onClick={() => setShow(v => !v)}>{show ? 'Nascondi' : 'Mostra'}</button>
+            </div>
+            <label className="gallery-check">
+              <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} disabled={!!progress} />
+              Ricorda questa password su questo browser
+            </label>
+          </>
+        )}
+
+        {progress ? (
+          <div className="gallery-progress">
+            <div className="gallery-progress-label">{progress.phase}… {progress.done}/{progress.total}</div>
+            <div className="gallery-progress-bar"><span style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} /></div>
+          </div>
+        ) : (
+          <div className="gallery-dialog-actions">
+            <button type="button" className="gallery-btn" onClick={onCancel}>Annulla</button>
+            <button type="submit" className="gallery-btn primary" disabled={!canGo}>Crea file</button>
+          </div>
+        )}
+      </form>
     </div>
   )
 }
