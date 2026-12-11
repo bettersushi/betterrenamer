@@ -139,35 +139,60 @@ export default function GalleryPage({ auth, onTokenRefresh }) {
     const m = new Map(); allFiles.forEach((f, i) => m.set(f.id, i)); return m
   }, [allFiles])
 
+  // ── Mosaico a colonne senza spazi: ogni GIF va nella colonna più corta ──
+  const [cols, setCols] = useState(() => colsFor(window.innerWidth))
+  useEffect(() => {
+    const onResize = () => setCols(colsFor(window.innerWidth))
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  const columns = useMemo(() => {
+    const out = Array.from({ length: cols }, () => ({ h: 0, files: [] }))
+    for (const f of allFiles) {
+      const c = out.reduce((min, col) => (col.h < min.h ? col : min), out[0])
+      c.files.push(f)
+      c.h += ratioOf(f)
+    }
+    return out
+  }, [allFiles, cols])
+
+  // Barra in alto: compare solo muovendo il mouse, poi sparisce
+  const [chrome, setChrome] = useState(true)
+  useEffect(() => {
+    let t = setTimeout(() => setChrome(false), 2500)
+    const onMove = () => { setChrome(true); clearTimeout(t); t = setTimeout(() => setChrome(false), 2500) }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('touchstart', onMove, { passive: true })
+    return () => { clearTimeout(t); window.removeEventListener('mousemove', onMove); window.removeEventListener('touchstart', onMove) }
+  }, [])
+
   const lbFile = lightbox != null ? allFiles[lightbox] : null
 
   return (
     <div className="gallery-page">
-      <header className="gallery-header">
-        <div className="gallery-title">
-          <h1>{folderName || 'Galleria GIF'}</h1>
-          {groups && <span className="gallery-count">{allFiles.length} GIF{groups.length > 1 ? ` · ${groups.length} cartelle` : ''}</span>}
-        </div>
-        <div className="gallery-actions">
-          <button className="gallery-btn" onClick={copyLink}>{copied ? 'Link copiato ✓' : 'Copia link'}</button>
-          <a className="gallery-btn" href="/search">Apri BR</a>
-        </div>
-      </header>
+      <div className={`gallery-chrome${chrome || !groups ? ' visible' : ''}`}>
+        <span className="gallery-chrome-title">
+          {folderName || 'Galleria GIF'}{groups ? ` · ${allFiles.length} GIF` : ''}
+        </span>
+        <button className="gallery-btn" onClick={copyLink}>{copied ? 'Link copiato ✓' : 'Copia link'}</button>
+        <a className="gallery-btn" href="/search">Apri BR</a>
+      </div>
 
       {error && <div className="gallery-empty">{error}</div>}
       {!error && !groups && <div className="gallery-empty"><span className="gallery-spinner" />{status}</div>}
       {!error && groups && allFiles.length === 0 && <div className="gallery-empty">Nessuna GIF in questa cartella.</div>}
 
-      {groups?.map(g => (
-        <section key={g.folderId} className="gallery-section">
-          {groups.length > 1 && <h2>{g.folderName}<span>{g.files.length}</span></h2>}
-          <div className="gallery-grid">
-            {g.files.map(f => (
-              <GifCard key={f.id} file={f} src={srcs[f.id]} onVisible={request} onOpen={() => setLightbox(indexOf.get(f.id))} />
-            ))}
-          </div>
-        </section>
-      ))}
+      {allFiles.length > 0 && (
+        <div className="gallery-mosaic">
+          {columns.map((col, ci) => (
+            <div key={ci} className="gallery-col">
+              {col.files.map(f => (
+                <GifCard key={f.id} file={f} src={srcs[f.id]} onVisible={request} onOpen={() => setLightbox(indexOf.get(f.id))} />
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
 
       {lbFile && (
         <div className="gallery-lightbox" onClick={() => setLightbox(null)}>
@@ -190,6 +215,20 @@ export default function GalleryPage({ auth, onTokenRefresh }) {
   )
 }
 
+// 5 colonne sui monitor molto grandi, poi a scalare fino a 2 su mobile
+function colsFor(w) {
+  if (w >= 2200) return 5
+  if (w >= 1600) return 4
+  if (w >= 1000) return 3
+  return 2
+}
+
+// altezza/larghezza dai metadati Drive (fallback 3:4 se mancano)
+function ratioOf(f) {
+  const w = f.imageMediaMetadata?.width, h = f.imageMediaMetadata?.height
+  return w && h ? h / w : 0.75
+}
+
 function GifCard({ file, src, onVisible, onOpen }) {
   const ref = useRef(null)
   useEffect(() => {
@@ -203,17 +242,16 @@ function GifCard({ file, src, onVisible, onOpen }) {
   }, [file.id, src, onVisible])
 
   const ready = src && src !== 'error'
+  const [natural, setNatural] = useState(null)
+  const r = natural || ratioOf(file)
   return (
-    <figure ref={ref} className="gallery-card" onClick={onOpen} title={file.name}>
-      <div className="gallery-media">
-        {ready
-          ? <img src={src} alt={file.name} />
-          : file.thumbnailLink && src !== 'error'
-            ? <img className="gallery-placeholder" src={file.thumbnailLink} alt="" referrerPolicy="no-referrer" />
-            : <div className="gallery-skeleton">{src === 'error' ? 'Errore' : ''}</div>}
-        {!ready && src !== 'error' && <span className="gallery-spinner gallery-card-spinner" />}
-      </div>
-      <figcaption>{file.name.replace(/\.gif$/i, '')}</figcaption>
-    </figure>
+    <div ref={ref} className="gallery-card" onClick={onOpen} title={file.name} style={{ aspectRatio: `${1} / ${r}` }}>
+      {ready
+        ? <img src={src} alt={file.name} onLoad={e => { const im = e.currentTarget; if (!file.imageMediaMetadata?.width && im.naturalWidth) setNatural(im.naturalHeight / im.naturalWidth) }} />
+        : file.thumbnailLink && src !== 'error'
+          ? <img className="gallery-placeholder" src={file.thumbnailLink} alt="" referrerPolicy="no-referrer" />
+          : <div className="gallery-skeleton">{src === 'error' ? 'Errore' : ''}</div>}
+      {!ready && src !== 'error' && <span className="gallery-spinner gallery-card-spinner" />}
+    </div>
   )
 }
