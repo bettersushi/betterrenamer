@@ -74,27 +74,38 @@ else if(e.key==='ArrowRight'&&cur<items.length-1)show(cur+1);else if(e.key==='Ar
 
 const OPEN_SCRIPT = `init([].slice.call(document.querySelectorAll('#src img')));`
 
+// Sblocco: la password si verifica SOLO sui metadati (piccoli). Se sono giusti la galleria
+// compare subito con le caselle già dimensionate, e le GIF si decifrano UNA ALLA VOLTA,
+// liberando il testo cifrato man mano: così anche file da centinaia di MB non esauriscono
+// la memoria. Un errore su una GIF non viene più scambiato per "password errata".
 const LOCKED_SCRIPT = `
 (function(){
 function b64(s){var bin=atob(s),n=bin.length,u=new Uint8Array(n);for(var i=0;i<n;i++)u[i]=bin.charCodeAt(i);return u}
+function b64big(s){return fetch('data:application/octet-stream;base64,'+s).then(function(r){return r.arrayBuffer()}).catch(function(){return b64(s)})}
 var f=document.querySelector('#lock form'),inp=f.querySelector('input'),btn=f.querySelector('button'),err=document.getElementById('err');
 inp.focus();
 f.addEventListener('submit',function(e){e.preventDefault();
-if(!window.crypto||!crypto.subtle){err.textContent='Questo browser non supporta la decifratura.';return}
+if(!window.crypto||!crypto.subtle){err.textContent='Questo browser non può aprire file protetti: prova con Chrome.';return}
 btn.disabled=true;btn.textContent='Sblocco…';err.textContent='';
-var salt=b64(document.getElementById('salt').textContent.trim());
+var salt=b64(document.getElementById('salt').textContent.trim()),key;
 crypto.subtle.importKey('raw',new TextEncoder().encode(inp.value),'PBKDF2',false,['deriveKey']).then(function(base){
 return crypto.subtle.deriveKey({name:'PBKDF2',salt:salt,iterations:${PBKDF2_ITER},hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt'])
-}).then(function(key){
-function dec(s){var p=s.trim().split('.');return crypto.subtle.decrypt({name:'AES-GCM',iv:b64(p[0])},key,b64(p[1]))}
-return dec(document.getElementById('meta').textContent).then(function(buf){
-var meta=JSON.parse(new TextDecoder().decode(buf));document.title=meta.title;
-return Promise.all(meta.items.map(function(it,i){
-return dec(document.getElementById('g'+i).textContent).then(function(b){
-var im=document.createElement('img');im.alt=it.n;im.dataset.r=it.r;im.decoding='async';
-im.src=URL.createObjectURL(new Blob([b],{type:'image/gif'}));return im})}))
-}).then(function(items){document.getElementById('lock').remove();init(items)})
-}).catch(function(){btn.disabled=false;btn.textContent='Apri';err.textContent='Password errata';inp.select()})
+}).then(function(k){key=k;var p=document.getElementById('meta').textContent.trim().split('.');
+return crypto.subtle.decrypt({name:'AES-GCM',iv:b64(p[0])},key,b64(p[1]))
+}).then(function(buf){
+var meta=JSON.parse(new TextDecoder().decode(buf));
+document.title=meta.title;document.getElementById('lock').remove();
+var items=meta.items.map(function(it){var im=document.createElement('img');im.alt=it.n;im.dataset.r=it.r;
+im.style.aspectRatio='1 / '+it.r;return im});
+init(items);
+var i=0;(function next(){if(i>=items.length)return;var idx=i++,node=document.getElementById('g'+idx);
+var p=node.textContent.trim().split('.');node.textContent='';node.remove();
+b64big(p[1]).then(function(ct){return crypto.subtle.decrypt({name:'AES-GCM',iv:b64(p[0])},key,ct)})
+.then(function(b){items[idx].src=URL.createObjectURL(new Blob([b],{type:'image/gif'}));items[idx].style.aspectRatio=''})
+.catch(function(e){console.error('GIF '+idx,e);items[idx].alt='⚠ '+items[idx].alt})
+.then(function(){setTimeout(next,0)})})();
+},function(e){btn.disabled=false;btn.textContent='Apri';
+err.textContent=(e&&e.name==='OperationError')?'Password errata':'Errore di apertura: '+((e&&(e.name+' '+e.message))||e);inp.select()})
 });
 })();
 `
@@ -136,7 +147,7 @@ export async function buildGalleryHtml(title, entries, { password, onProgress } 
     head,
     `<title>Galleria protetta</title><style>${STYLE}</style></head><body>`,
     `<div id="lock"><form autocomplete="off"><h1>🔒 Galleria protetta</h1>`,
-    `<input type="password" placeholder="Password" autofocus><button type="submit">Apri</button><div id="err"></div></form></div>`,
+    `<input type="password" placeholder="Password" autofocus autocapitalize="off" autocorrect="off" spellcheck="false"><button type="submit">Apri</button><div id="err"></div></form></div>`,
     `<div id="m"></div>${LIGHTBOX}`,
     `<script type="text/plain" id="salt">${await toB64(salt)}</script>`,
     `<script type="text/plain" id="meta">${await encrypt(key, te.encode(JSON.stringify(meta)))}</script>`,

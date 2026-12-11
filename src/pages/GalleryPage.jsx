@@ -308,7 +308,8 @@ function ExportDialog({ count, totalBytes, progress, onCancel, onConfirm }) {
           <>
             <div className="gallery-pw">
               <input type={show ? 'text' : 'password'} value={pw} onChange={e => setPw(e.target.value)}
-                placeholder="Password (min 4 caratteri)" autoFocus disabled={!!progress} />
+                placeholder="Password (min 4 caratteri)" autoFocus disabled={!!progress}
+                autoComplete="new-password" autoCapitalize="off" autoCorrect="off" spellCheck={false} name="br-gallery-file-pw" />
               <button type="button" onClick={() => setShow(v => !v)}>{show ? 'Nascondi' : 'Mostra'}</button>
             </div>
             <label className="gallery-check">
