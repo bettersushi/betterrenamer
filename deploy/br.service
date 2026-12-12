@@ -1,0 +1,25 @@
+[Unit]
+Description=Better Renamer (Node/Express)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=br
+Group=br
+WorkingDirectory=/srv/br
+EnvironmentFile=/srv/br/.env
+Environment=NODE_ENV=production PORT=3000
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=3
+# Con 1 vCore / 2 GB: limite di sicurezza sulla memoria
+MemoryMax=700M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/br
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
