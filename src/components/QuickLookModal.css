@@ -217,32 +217,48 @@
   }
 }
 
-/* ── Apertura dal basso con dissolvenza, chiusura verso il basso ── */
+/* ── Entrata/uscita ──
+   Desktop: compare dritto, solo una dissolvenza velocissima (anche in uscita).
+   Mobile: il contenuto sale dal basso sfumando — ma solo quando c'è già qualcosa da mostrare
+   (classe .shown, messa al primo load di immagine/video), poi riscende in chiusura. */
 .ql-root {
-  animation: qlBgIn 0.22s ease;
-  transition: background 0.26s ease;
+  animation: qlFadeIn 0.12s ease;
 }
-.ql-head {
-  animation: qlBgIn 0.3s ease;
-  transition: opacity 0.2s ease;
-}
-.ql-content {
-  animation: qlRiseUp 0.38s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.ql-root.closing .ql-head {
+.ql-root.closing {
   opacity: 0;
+  transition: opacity 0.12s ease;
 }
-.ql-content.closing {
-  transform: translateY(100vh);
-  opacity: 0;
-  transition: transform 0.26s ease-in, opacity 0.26s ease-in;
-  pointer-events: none;
-}
-@keyframes qlRiseUp {
-  from { transform: translateY(60vh); opacity: 0; }
-  to { transform: none; opacity: 1; }
-}
-@keyframes qlBgIn {
+@keyframes qlFadeIn {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+@media (max-width: 768px) {
+  .ql-root {
+    animation: qlFadeIn 0.22s ease;
+    transition: background 0.26s ease;
+  }
+  .ql-root.closing {
+    opacity: 1; /* su mobile esce il contenuto, lo sfondo sfuma col background */
+    transition: background 0.26s ease;
+  }
+  .ql-root.closing .ql-head {
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+  .ql-content {
+    opacity: 0;
+    transform: translateY(60vh);
+    transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+  }
+  .ql-content.shown {
+    opacity: 1;
+    transform: none;
+  }
+  .ql-content.closing {
+    transform: translateY(100vh);
+    opacity: 0;
+    transition: transform 0.26s ease-in, opacity 0.26s ease-in;
+    pointer-events: none;
+  }
 }

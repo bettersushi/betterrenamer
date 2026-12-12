@@ -501,8 +501,24 @@ export default function QuickLookModal({ files, auth, onClose, onPrev, onNext, c
     if (closingRef.current) return
     closingRef.current = true
     setClosing(true)
-    setTimeout(() => onClose(), 260)
+    const mobile = window.matchMedia('(max-width: 768px)').matches
+    setTimeout(() => onClose(), mobile ? 260 : 120)
   }, [onClose])
+
+  // Mobile: la salita dal basso parte quando il primo contenuto è pronto (miniatura, foto o
+  // video), altrimenti finirebbe a vuoto mentre la foto arriva dalla rete. Max 700 ms di attesa.
+  const contentRef = useRef(null)
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    const el = contentRef.current
+    if (!el) return
+    const go = () => setShown(true)
+    if ([...el.querySelectorAll('img')].some(i => i.complete && i.naturalWidth > 0)) { requestAnimationFrame(go); return }
+    el.addEventListener('load', go, true)        // load non fa bubbling, ma passa in cattura
+    el.addEventListener('loadeddata', go, true)
+    const t = setTimeout(go, 700)
+    return () => { el.removeEventListener('load', go, true); el.removeEventListener('loadeddata', go, true); clearTimeout(t) }
+  }, [])
 
   const swipeGateRef = useRef(null)
   const swipeRef = useRef(null)
@@ -629,7 +645,8 @@ export default function QuickLookModal({ files, auth, onClose, onPrev, onNext, c
 
       {/* Content */}
       <div
-        className={`ql-content${closing ? ' closing' : ''}`}
+        ref={contentRef}
+        className={`ql-content${shown ? ' shown' : ''}${closing ? ' closing' : ''}`}
         onClick={e => { if (e.target === e.currentTarget) requestClose() }}
         style={{ flex: 1, overflow: 'auto', padding: '16px', display: 'flex', alignItems: (files.length > 1 && !isGridFocused) ? 'flex-start' : 'center', justifyContent: 'center' }}
       >
