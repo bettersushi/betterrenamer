@@ -470,6 +470,35 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   const mobileSearchInputRef = useRef(null)
   const drawerTouchX = useRef(null)
   const headerSwipeX = useRef(null)
+  // Altezza regolabile della zona sottocartelle (maniglia tra cartelle e file), min 126px a testa
+  const SUBFOLDER_MIN = 126
+  const [subfolderMax, setSubfolderMax] = useState(() => {
+    const v = parseInt(localStorage.getItem('br_subfolder_height'), 10)
+    return Number.isFinite(v) ? v : null
+  })
+  const subfolderRef = useRef(null)
+  const subfolderDrag = useRef(null)
+  const onSplitDown = (e) => {
+    const box = subfolderRef.current
+    const area = box?.closest('.content-area')
+    if (!box || !area) return
+    e.preventDefault()
+    try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* puntatore non catturabile: si va avanti senza */ }
+    const handleH = e.currentTarget.getBoundingClientRect().height + 4 // + margini verticali della maniglia
+    subfolderDrag.current = { y: e.clientY, h: box.getBoundingClientRect().height, areaH: area.getBoundingClientRect().height, handleH }
+  }
+  const onSplitMove = (e) => {
+    const d = subfolderDrag.current
+    if (!d) return
+    const max = Math.max(SUBFOLDER_MIN, d.areaH - SUBFOLDER_MIN - d.handleH)
+    setSubfolderMax(Math.round(Math.min(max, Math.max(SUBFOLDER_MIN, d.h + e.clientY - d.y))))
+  }
+  const onSplitUp = () => {
+    if (!subfolderDrag.current) return
+    subfolderDrag.current = null
+    setSubfolderMax(h => { if (h != null) localStorage.setItem('br_subfolder_height', String(h)); return h })
+  }
+  const resetSplit = () => { setSubfolderMax(null); localStorage.removeItem('br_subfolder_height') }
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false)
   const breadcrumbRowRef = useRef(null)
   // Percorsi chiesti a Drive quando l'albero non basta (es. dopo un ricaricamento)
@@ -1994,7 +2023,16 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
           {/* Grid */}
           <div className="content-area">
             {showSubfolderSidebar && showSubfolders && (
-              <motion.div key={activeFolderId} className={thumbSize === 'list' ? 'subfolder-list' : 'subfolder-grid'} variants={staggerContainerFast} initial="hidden" animate="visible">
+              <>
+              <motion.div
+                key={activeFolderId}
+                ref={subfolderRef}
+                className={thumbSize === 'list' ? 'subfolder-list' : 'subfolder-grid'}
+                style={{ maxHeight: subfolderMax != null ? subfolderMax : '33vh', overflowY: 'auto', flexShrink: 0 }}
+                variants={staggerContainerFast}
+                initial="hidden"
+                animate="visible"
+              >
                 {currentSubfolders.map(f => (
                   <motion.div
                     key={f.id}
@@ -2074,6 +2112,18 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                   </motion.div>
                 ))}
               </motion.div>
+              <div
+                className="subfolder-split"
+                onPointerDown={onSplitDown}
+                onPointerMove={onSplitMove}
+                onPointerUp={onSplitUp}
+                onPointerCancel={onSplitUp}
+                onDoubleClick={resetSplit}
+                title="Trascina per regolare lo spazio di cartelle e file · doppio clic per ripristinare"
+              >
+                <span className="subfolder-split-grip" />
+              </div>
+              </>
             )}
           {loading ? (
             <div className="search-empty" style={{ flex: 1 }}><span>Caricamento...</span></div>

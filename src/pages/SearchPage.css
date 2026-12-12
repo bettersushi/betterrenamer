@@ -1600,3 +1600,45 @@
 .selecting .masonry-card:hover img {
   transform: none;
 }
+
+/* Maniglia tra sottocartelle e file: trascina per ridistribuire lo spazio (min 126px a testa) */
+.subfolder-split {
+  position: relative;
+  flex-shrink: 0;
+  height: 14px;
+  margin: 2px 0;
+  cursor: row-resize;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  -webkit-tap-highlight-color: transparent;
+}
+.subfolder-split::before {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 50%;
+  height: 1px;
+  background: var(--border);
+}
+.subfolder-split-grip {
+  position: relative;
+  width: 44px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  box-shadow: 0 0 0 3px var(--bg);
+  transition: background 0.12s, width 0.12s;
+}
+.subfolder-split:hover .subfolder-split-grip,
+.subfolder-split:active .subfolder-split-grip {
+  background: var(--primary);
+  width: 56px;
+}
+@media (hover: none) {
+  .subfolder-split {
+    height: 22px; /* area di presa più alta per il dito */
+  }
+}
