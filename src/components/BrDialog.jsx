@@ -29,6 +29,13 @@ export default function BrDialog({
   const confirmRef = useRef(null)
   const cancelRef = useRef(null)
 
+  // Scrive "<suggestion> - " nel campo e mette il cursore in fondo (chip o tasto Tab)
+  const applySuggestion = () => {
+    const v = `${input.suggestion} - `
+    setValue(v)
+    requestAnimationFrame(() => { const el = inputRef.current; if (el) { el.focus(); el.setSelectionRange(v.length, v.length) } })
+  }
+
   const canConfirm = !busy && (!input || value.trim().length > 0)
 
   const confirm = async () => {
@@ -75,7 +82,11 @@ export default function BrDialog({
             value={value}
             placeholder={input.suggestion && !value ? '' : input.placeholder}
             onChange={e => setValue(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); confirm() } }}
+            onKeyDown={e => {
+              if (e.key === 'Enter') { e.preventDefault(); confirm() }
+              // Tab a campo vuoto: inserisce il prefisso suggerito invece di passare al pulsante
+              else if (e.key === 'Tab' && !e.shiftKey && input.suggestion && !value) { e.preventDefault(); applySuggestion() }
+            }}
             disabled={busy}
             autoComplete="off"
             spellCheck={false}
@@ -84,16 +95,13 @@ export default function BrDialog({
             <button
               type="button"
               className="brd-suggest"
-              title={`Inizia con "${input.suggestion} - "`}
+              title={`Inizia con "${input.suggestion} - " (Tab)`}
               onMouseDown={e => e.preventDefault()} // il focus resta nel campo
-              onClick={() => {
-                const v = `${input.suggestion} - `
-                setValue(v)
-                requestAnimationFrame(() => { const el = inputRef.current; if (el) { el.focus(); el.setSelectionRange(v.length, v.length) } })
-              }}
+              onClick={applySuggestion}
             >
               <span className="brd-suggest-text">{input.suggestion}</span>
               <span className="brd-suggest-dash">&nbsp;–</span>
+              <kbd className="brd-suggest-key">Tab</kbd>
             </button>
           )}
           </div>

@@ -201,3 +201,17 @@
   min-width: 0;
 }
 .brd-suggest-dash { flex-shrink: 0; }
+.brd-suggest-key {
+  flex-shrink: 0;
+  margin-left: 8px;
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, var(--text-muted) 45%, transparent);
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 10.5px;
+  line-height: 16px;
+  opacity: 0.8;
+}
+@media (hover: none) {
+  .brd-suggest-key { display: none; } /* su touch non c'è il tasto Tab */
+}
