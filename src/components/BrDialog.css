@@ -334,22 +334,6 @@
   color: var(--text-primary);
   box-shadow: none !important;
 }
-.brd-multi-preview {
-  margin-top: 10px;
-  max-height: 120px;
-  overflow-y: auto;
-  font-size: 12px;
-  color: var(--text-muted);
-}
-.brd-multi-preview-row {
-  padding: 2px 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.brd-multi-preview-row::before {
-  content: '📁 ';
-}
 
 /* Velo scuro dietro al dialog: si può spegnere per vedere cosa c'è sotto */
 .brd-overlay { transition: background 0.2s ease, backdrop-filter 0.2s ease; }

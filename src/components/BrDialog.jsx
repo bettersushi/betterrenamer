@@ -209,11 +209,6 @@ export default function BrDialog({
           </button>
           </div>
         )}
-        {input && multi && multiCount > 0 && (
-          <div className="brd-multi-preview">
-            {multiNames().map(n => <div key={n} className="brd-multi-preview-row">{fullName(n)}</div>)}
-          </div>
-        )}
         {children && <div className="brd-extra">{children}</div>}
         {error && <div className="brd-error">{error}</div>}
         <div className="brd-actions">
