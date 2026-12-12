@@ -29,7 +29,7 @@ export default function BrDialog({
   onCancel,
 }) {
   const [value, setValue] = useState(input?.defaultValue || '')
-  const [multi, setMulti] = useState(false)
+  const [multi, setMulti] = useState(!!input?.startMulti) // startMulti: apre già nell'inserimento multiplo
   const [veil, setVeil] = useState(() => !overlayToggle || localStorage.getItem(overlayToggle) !== 'off')
   const toggleVeil = () => setVeil(v => { localStorage.setItem(overlayToggle, v ? 'off' : 'on'); return !v })
   const [chips, setChips] = useState([])
@@ -147,6 +147,12 @@ export default function BrDialog({
             autoComplete="off"
             spellCheck={false}
           />
+          {input.multiple && (
+            <button type="button" className="brd-multi-toggle" onMouseDown={e => e.preventDefault()} onClick={toggleMulti} disabled={busy} title="Più cartelle insieme">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 9a2 2 0 0 1 2-2h3l2 2h6a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9z"/><path d="M7 5V4a2 2 0 0 1 2-2h3l2 2h6a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-1"/></svg>
+              <span>più</span>
+            </button>
+          )}
           {input.suggestion && !value && !busy && (
             <button
               type="button"
@@ -161,15 +167,11 @@ export default function BrDialog({
             </button>
           )}
           </div>
-          {input.multiple && (
-            <button type="button" className="brd-multi-toggle" onClick={toggleMulti} disabled={busy} title="Più nomi insieme">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="13" height="5" rx="2.5"/><rect x="3" y="11" width="9" height="5" rx="2.5"/><line x1="19" y1="12" x2="19" y2="20"/><line x1="15" y1="16" x2="23" y2="16"/></svg>
-            </button>
-          )}
           </div>
         )}
         {input && multi && (
           <div className="brd-input-row">
+          <div className="brd-input-wrap">
           <div className="brd-multi" onMouseDown={e => { if (e.target === e.currentTarget) { e.preventDefault(); focusInput() } }}>
             {input.suggestion && (
               <button
@@ -204,9 +206,11 @@ export default function BrDialog({
               spellCheck={false}
             />
           </div>
-          <button type="button" className="brd-multi-toggle active" onClick={toggleMulti} disabled={busy} title="Torna a un nome solo">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="13" height="5" rx="2.5"/><rect x="3" y="11" width="9" height="5" rx="2.5"/><line x1="15" y1="16" x2="23" y2="16"/></svg>
+          <button type="button" className="brd-multi-toggle active" onMouseDown={e => e.preventDefault()} onClick={toggleMulti} disabled={busy} title="Torna a un nome solo">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
+            <span>una</span>
           </button>
+          </div>
           </div>
         )}
         {children && <div className="brd-extra">{children}</div>}

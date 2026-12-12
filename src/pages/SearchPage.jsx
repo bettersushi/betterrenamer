@@ -1090,26 +1090,61 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   const handleCreateFolder = useCallback((parentId, parentName) => {
     setNewFolderDialog({ parentId, parentName })
   }, [])
-  // Scorciatoie da tastiera → Nuova cartella qui: Ctrl+N (sul Mac il tasto Control è libero;
-  // Cmd+N resta al browser per "Nuova finestra"), Shift+F (come in Google Drive), Alt/Option+N.
+  // ── Scorciatoie da tastiera (Ctrl = tasto Control: sul Mac è libero, Cmd resta al browser) ──
+  //   Ctrl+N (o Shift+F come Drive, Option+N)  Nuova cartella qui
+  //   Ctrl+M                                     Nuove cartelle (inserimento multiplo)
+  //   Ctrl+R                                     Rename rapido on/off
+  //   Ctrl+S                                     Modalità selezione on/off
+  //   Ctrl+Shift+R                               Better Renamer (sulle cartelle selezionate, se ce ne sono)
+  //   Ctrl+A                                     Converti in GIF ciò che è selezionato (cartelle o MP4)
+  const [shortcutHint, setShortcutHint] = useState(null) // messaggio breve a destra
+  const hintTimer = useRef(null)
+  const showHint = useCallback(msg => {
+    setShortcutHint(msg)
+    clearTimeout(hintTimer.current)
+    hintTimer.current = setTimeout(() => setShortcutHint(null), 2600)
+  }, [])
+  const shortcutsRef = useRef(null)
+  shortcutsRef.current = () => {
+    const here = [activeFolderId || 'root', activeFolderId && activeFolderId !== 'root' ? activeFolderName : 'My Drive']
+    const folders = [...checkedTreeFolders.values()]
+    const mp4s = results.filter(p => selectedIds.has(p.id) && isMp4(p))
+    return {
+      newFolder: () => handleCreateFolder(...here),
+      newFolders: () => setNewFolderDialog({ parentId: here[0], parentName: here[1], multi: true }),
+      toggleRename: () => { setRenameMode(m => !m); setRenameDrafts({}); setSelectionMode(false); setSelectedIds(new Set()) },
+      toggleSelect: () => { if (selectionMode) setCheckedTreeFolders(new Map()); setSelectionMode(m => !m); setSelectedIds(new Set()); setBulkDeleteConfirm(false); setRenameMode(false); setRenameDrafts({}) },
+      renamer: () => openBetterRenamerFromToolbar(),
+      gif: () => {
+        if (folders.length === 1) setGifConvertSource({ folder: { id: folders[0].id, name: folders[0].name } })
+        else if (folders.length > 1) setGifConvertSource({ folders })
+        else if (mp4s.length) setGifConvertSource({ files: mp4s })
+        else showHint('Seleziona una cartella o un file MP4 per questa operazione')
+      },
+    }
+  }
   useEffect(() => {
     const onKey = e => {
       if (e.repeat || e.metaKey) return
-      const isNew =
-        (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyN') ||
-        (!e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyF') ||
-        (!e.ctrlKey && e.altKey && !e.shiftKey && e.code === 'KeyN')
-      if (!isNew) return
       const t = e.target
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
-      // niente scorciatoia sopra un dialog/modale già aperto
-      if (document.querySelector('[role="dialog"], .brd-overlay, .fpm-overlay')) return
+      if (document.querySelector('[role="dialog"], .brd-overlay, .fpm-overlay')) return // niente scorciatoie sopra un modale
+      const k = e.code, c = e.ctrlKey, sh = e.shiftKey, al = e.altKey
+      let action = null
+      if ((c && !sh && !al && k === 'KeyN') || (!c && sh && !al && k === 'KeyF') || (!c && al && !sh && k === 'KeyN')) action = 'newFolder'
+      else if (c && !sh && !al && k === 'KeyM') action = 'newFolders'
+      else if (c && sh && !al && k === 'KeyR') action = 'renamer'
+      else if (c && !sh && !al && k === 'KeyR') action = 'toggleRename'
+      else if (c && !sh && !al && k === 'KeyS') action = 'toggleSelect'
+      else if (c && !sh && !al && k === 'KeyA') action = 'gif'
+      if (!action) return
       e.preventDefault()
-      handleCreateFolder(activeFolderId || 'root', activeFolderId && activeFolderId !== 'root' ? activeFolderName : 'My Drive')
+      shortcutsRef.current()[action]()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [activeFolderId, activeFolderName, handleCreateFolder])
+  }, [])
+
 
   // name: stringa, oppure array di nomi (inserimento multiplo) → una cartella per nome, in ordine
   const createFolderNamed = useCallback(async ({ parentId }, name) => {
@@ -2991,13 +3026,15 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
           title="Nuova cartella"
           message={<>Verrà creata in <strong style={{ color: 'var(--text-primary)' }}>{newFolderDialog.parentName || 'My Drive'}</strong></>}
           icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>}
-          input={{ placeholder: 'Nome della cartella', suggestion: newFolderDialog.parentId !== 'root' ? newFolderDialog.parentName : undefined, multiple: true }}
+          input={{ placeholder: 'Nome della cartella', suggestion: newFolderDialog.parentId !== 'root' ? newFolderDialog.parentName : undefined, multiple: true, startMulti: !!newFolderDialog.multi }}
           confirmLabel="Crea cartella"
           overlayToggle="br_newfolder_veil"
           onConfirm={name => createFolderNamed(newFolderDialog, name)}
           onCancel={() => setNewFolderDialog(null)}
         />
       )}
+
+      {shortcutHint && <div className="shortcut-hint" role="status">{shortcutHint}</div>}
 
       {/* Undo toast */}
       {undoToast && (

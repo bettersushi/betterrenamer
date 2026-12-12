@@ -226,29 +226,42 @@
   .brd-suggest-key { display: none; } /* su touch non c'è il tasto Tab */
 }
 
-/* Inserimento multiplo: pulsante accanto al campo, chip dei nomi, anteprima */
+/* Inserimento multiplo: piccola pillola dentro il campo a destra (come la chip del prefisso) */
 .brd-multi-toggle {
-  flex-shrink: 0;
-  width: 46px;
-  padding: 0;
-  display: flex;
+  position: absolute;
+  right: 9px;
+  top: 0;
+  bottom: 0;
+  margin: auto 0;
+  height: 26px;
+  padding: 0 9px 0 8px;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  border: 1px solid var(--border);
-  border-radius: 11px;
-  background: var(--bg);
-  color: var(--text-secondary);
+  gap: 5px;
+  border: none;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--border) 45%, transparent);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 12px;
+  z-index: 1;
 }
 .brd-multi-toggle:hover {
   transform: none;
-  color: var(--primary);
-  border-color: var(--primary);
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
 }
 .brd-multi-toggle.active {
+  top: 9px;
+  bottom: auto;
+  margin: 0;
   color: var(--primary);
-  border-color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 10%, var(--bg));
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
 }
+/* spazio a destra per la pillola, così il testo non ci finisce sotto */
+.brd-input-wrap:has(.brd-multi-toggle) .brd-input { padding-right: 74px; }
+.brd-input-wrap:has(.brd-multi-toggle) .brd-suggest { max-width: calc(100% - 92px); }
+.brd-multi { padding-right: 76px !important; }
 .brd-multi {
   flex: 1;
   min-width: 0;
@@ -271,9 +284,7 @@
 }
 @keyframes brdGrow { from { min-height: 46px; } to { min-height: 130px; } }
 .brd-panel.wide { max-width: 560px; }
-/* il pulsante resta in alto accanto all'area grande */
-.brd-input-row:has(.brd-multi) { align-items: flex-start; }
-.brd-input-row:has(.brd-multi) .brd-multi-toggle { height: 46px; }
+
 .brd-chip {
   display: inline-flex;
   align-items: center;
