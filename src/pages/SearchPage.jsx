@@ -1096,7 +1096,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   //   Ctrl+R                                     Rename rapido on/off
   //   Ctrl+S                                     Modalità selezione on/off
   //   Ctrl+Shift+R                               Better Renamer (sulle cartelle selezionate, se ce ne sono)
-  //   Ctrl+A                                     Converti in GIF ciò che è selezionato (cartelle o MP4)
+  //   Ctrl+G                                     Converti in GIF ciò che è selezionato (cartelle o MP4)
   const [shortcutHint, setShortcutHint] = useState(null) // messaggio breve a destra
   const hintTimer = useRef(null)
   const showHint = useCallback(msg => {
@@ -1159,7 +1159,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
       else if (c && sh && !al && k === 'KeyR') action = 'renamer'
       else if (c && !sh && !al && k === 'KeyR') action = 'toggleRename'
       else if (c && !sh && !al && k === 'KeyS') action = 'toggleSelect'
-      else if (c && !sh && !al && k === 'KeyA') action = 'gif'
+      else if (c && !sh && !al && k === 'KeyG') action = 'gif'
       if (!action) return
       e.preventDefault()
       shortcutsRef.current()[action]()
