@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fetchFolderTooltipItems } from '../drive'
 import './FolderPreviewModal.css'
 
@@ -9,6 +9,7 @@ const LIMIT = 60
 export default function FolderPreviewModal({ folder, accessToken, onClose, onOpenFolder }) {
   const [items, setItems] = useState(null)
   const [error, setError] = useState(false)
+  const [viewer, setViewer] = useState(null) // elemento aperto a tutto schermo
 
   useEffect(() => {
     let cancelled = false
@@ -19,10 +20,14 @@ export default function FolderPreviewModal({ folder, accessToken, onClose, onOpe
   }, [accessToken, folder.id])
 
   useEffect(() => {
-    const onKey = e => { if (e.key === 'Escape') onClose() }
+    const onKey = e => {
+      if (e.key !== 'Escape') return
+      if (viewer) setViewer(null) // Esc chiude prima la foto, poi il modale
+      else onClose()
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [onClose, viewer])
 
   const sharp = url => url ? url.replace(/=s\d+$/, '=s400') : url
 
@@ -50,7 +55,7 @@ export default function FolderPreviewModal({ folder, accessToken, onClose, onOpe
           {items && items.length > 0 && (
             <div className="fpm-grid">
               {items.map(it => (
-                <div key={it.id || it.name} className="fpm-cell" title={it.name}>
+                <div key={it.id || it.name} className={`fpm-cell${it.thumb ? ' clickable' : ''}`} title={it.name} onClick={() => { if (it.thumb) setViewer(it) }}>
                   {it.thumb
                     ? <img src={sharp(it.thumb)} alt="" loading="lazy" referrerPolicy="no-referrer" />
                     : <div className="fpm-noimg">{(it.name.split('.').pop() || '').toUpperCase()}</div>}
@@ -61,6 +66,64 @@ export default function FolderPreviewModal({ folder, accessToken, onClose, onOpe
           )}
         </div>
       </div>
+      {viewer && <PhotoViewer item={viewer} onClose={() => setViewer(null)} />}
+    </div>
+  )
+}
+
+// Foto a tutto schermo sopra il modale anteprime: ✕ in alto a destra o swipe verso il basso.
+function PhotoViewer({ item, onClose }) {
+  const [dy, setDy] = useState(0)
+  const [dragging, setDragging] = useState(false)
+  const [loaded, setLoaded] = useState(false)
+  const startY = useRef(null)
+  const CLOSE_AT = 110
+
+  // Drive: thumbnailLink termina con =s220 → stessa immagine a 2000px; altri URL invariati
+  const big = /=s\d+$/.test(item.thumb) ? item.thumb.replace(/=s\d+$/, '=s2000') : item.thumb
+
+  const onStart = e => { startY.current = e.touches[0].clientY; setDragging(true) }
+  const onMove = e => {
+    if (startY.current == null) return
+    setDy(Math.max(0, e.touches[0].clientY - startY.current)) // solo verso il basso
+  }
+  const onEnd = () => {
+    setDragging(false)
+    startY.current = null
+    if (dy > CLOSE_AT) onClose()
+    else setDy(0)
+  }
+
+  const fade = Math.max(0, 1 - dy / 400)
+
+  return (
+    <div
+      className="fpm-viewer"
+      style={{ background: `rgba(0,0,0,${0.92 * fade})` }}
+      onClick={e => { if (e.target === e.currentTarget) onClose() }}
+      onTouchStart={onStart}
+      onTouchMove={onMove}
+      onTouchEnd={onEnd}
+      onTouchCancel={onEnd}
+    >
+      <button className="fpm-viewer-close" onClick={onClose} aria-label="Chiudi foto">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+      {!loaded && <img className="fpm-viewer-img placeholder" src={item.thumb} alt="" referrerPolicy="no-referrer" style={{ transform: `translateY(${dy}px) scale(${1 - dy / 2000})` }} />}
+      <img
+        className="fpm-viewer-img"
+        src={big}
+        alt={item.name}
+        referrerPolicy="no-referrer"
+        onLoad={() => setLoaded(true)}
+        style={{
+          display: loaded ? 'block' : 'none',
+          transform: `translateY(${dy}px) scale(${1 - dy / 2000})`,
+          transition: dragging ? 'none' : 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)',
+        }}
+        draggable={false}
+      />
+      <div className="fpm-viewer-name" style={{ opacity: fade }}>{item.name}</div>
     </div>
   )
 }
