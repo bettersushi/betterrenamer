@@ -1550,26 +1550,34 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   crumbTotalRef.current = crumbTotal
   const [crumbTyped, setCrumbTyped] = useState(Infinity)
   const [crumbCursor, setCrumbCursor] = useState(null) // 'typing' | 'blink' | null
+  // Il percorso completo spesso arriva da Drive un attimo dopo il cambio cartella: prima la
+  // scrittura finiva sul segnaposto e poi il percorso vero compariva di botto. Ora si aspetta il
+  // percorso (max 600 ms, col cursore fermo) e si riscrive se cambia.
+  const crumbKey = `${activeFolderId}|${breadcrumbPath ? breadcrumbPath.map(c => c.id).join('/') : '…'}`
+  const crumbWaiting = !breadcrumbPath && activeFolderId && activeFolderId !== 'root'
   useEffect(() => {
     if (!activeFolderId) return
-    let typed = 0
+    let typed = 0, iv, blinkT
     setCrumbTyped(0)
     setCrumbCursor('typing')
-    let blinkT
-    const iv = setInterval(() => {
-      const total = crumbTotalRef.current
-      typed += Math.max(1, Math.ceil(total / 30)) // al massimo ~0,6 s anche su percorsi lunghi
-      if (typed >= total) {
-        clearInterval(iv)
-        setCrumbTyped(Infinity)
-        setCrumbCursor('blink')
-        blinkT = setTimeout(() => setCrumbCursor(null), 1500) // 3 lampeggi da 0,5 s
-      } else setCrumbTyped(typed)
-      const el = breadcrumbRowRef.current
-      if (el) el.scrollLeft = el.scrollWidth
-    }, 20)
-    return () => { clearInterval(iv); clearTimeout(blinkT) }
-  }, [activeFolderId])
+    const run = () => {
+      iv = setInterval(() => {
+        const total = crumbTotalRef.current
+        typed += Math.max(1, Math.ceil(total / 30)) // al massimo ~0,9 s anche su percorsi lunghi
+        if (typed >= total) {
+          clearInterval(iv)
+          setCrumbTyped(Infinity)
+          setCrumbCursor('blink')
+          blinkT = setTimeout(() => setCrumbCursor(null), 1500) // 3 lampeggi da 0,5 s
+        } else setCrumbTyped(typed)
+        const el = breadcrumbRowRef.current
+        if (el) el.scrollLeft = el.scrollWidth
+      }, 30)
+    }
+    const startT = setTimeout(run, crumbWaiting ? 600 : 0)
+    return () => { clearTimeout(startT); clearInterval(iv); clearTimeout(blinkT) }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [crumbKey])
 
   const goToHistoryEntry = (entry) => {
     if (entry.snapshot) restoreState(entry.snapshot)
