@@ -4,16 +4,26 @@ import BrDialog from './BrDialog'
 // Rinomina di più cartelle insieme (dalla barra di selezione):
 //  - prefisso facoltativo → "<prefisso> - <nome>" (saltato se il nome lo ha già)
 //  - "Sistema maiuscole" → i nomi TUTTI MAIUSCOLI diventano "Tutti Maiuscoli"
-//    (iniziali maiuscole, resto minuscolo). I nomi che hanno già delle minuscole
-//    non vengono toccati, così sigle e nomi già corretti restano come sono.
+//    (iniziali maiuscole, resto minuscolo), parola per parola. Nei nomi misti si
+//    sistemano solo le parole in maiuscolo di 4+ lettere (le sigle corte restano).
 
 const SEP = ' - '
 
+const titleWord = w => w.toLocaleLowerCase('it').replace(/(^|[\-_(\[.,'’])(\p{L})/gu, (_, b, l) => b + l.toLocaleUpperCase('it'))
+
 export function fixCaps(name) {
-  if (!/\p{Lu}/u.test(name) || /\p{Ll}/u.test(name)) return name // non è tutto maiuscolo
-  return name
-    .toLocaleLowerCase('it')
-    .replace(/(^|[\s\-_(\[.,'’])(\p{L})/gu, (_, before, letter) => before + letter.toLocaleUpperCase('it'))
+  const letters = name.match(/\p{L}/gu) || []
+  const upper = letters.filter(c => /\p{Lu}/u.test(c)).length
+  if (!upper) return name
+  const mostlyUpper = upper / letters.length > 0.75
+  return name.replace(/\S+/g, w => {
+    if (!/\p{Lu}/u.test(w) || /\p{Ll}/u.test(w)) return w // parola già scritta in minuscolo/misto: resta
+    const n = (w.match(/\p{L}/gu) || []).length
+    // nome quasi tutto maiuscolo: sistema tutte le parole; altrimenti solo quelle lunghe
+    // (le parole corte in maiuscolo dentro un nome normale sono di solito sigle: DJI, RAW)
+    if (mostlyUpper || n >= 4) return titleWord(w)
+    return w
+  })
 }
 
 export default function BulkFolderRenameModal({ folders, onRename, onClose }) {
@@ -61,7 +71,7 @@ export default function BulkFolderRenameModal({ folders, onRename, onClose }) {
         </div>
         <label className="bfr-check">
           <input type="checkbox" checked={caps} onChange={e => setCaps(e.target.checked)} />
-          <span>Sistema maiuscole <em>(NOMI TUTTI MAIUSCOLI → Iniziali Maiuscole)</em></span>
+          <span>Sistema maiuscole <em>(PAROLE IN MAIUSCOLO → Iniziali Maiuscole)</em></span>
         </label>
         <div className="bfr-list">
           {plan.map(({ folder, to }) => (
