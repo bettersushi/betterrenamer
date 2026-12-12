@@ -4,7 +4,9 @@ import './BrDialog.css'
 
 /**
  * Dialog dell'app al posto di window.prompt / window.confirm.
- * - input: { placeholder, defaultValue } → mostra un campo; onConfirm riceve il valore
+ * - input: { placeholder, defaultValue, suggestion } → mostra un campo; onConfirm riceve il valore.
+ *   suggestion: a campo vuoto compare dentro l'input una chip grigia; il click scrive
+ *   "<suggestion> - " e lascia il cursore in fondo (es. nome della cartella madre)
  * - children: contenuto libero fra testo e pulsanti (es. il mini-gioco)
  * - onConfirm può essere async: il pulsante resta in attesa e un errore lanciato viene mostrato
  */
@@ -66,17 +68,35 @@ export default function BrDialog({
         </div>
         {message && <div className="brd-message">{message}</div>}
         {input && (
+          <div className="brd-input-wrap">
           <input
             ref={inputRef}
             className="brd-input"
             value={value}
-            placeholder={input.placeholder}
+            placeholder={input.suggestion && !value ? '' : input.placeholder}
             onChange={e => setValue(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); confirm() } }}
             disabled={busy}
             autoComplete="off"
             spellCheck={false}
           />
+          {input.suggestion && !value && !busy && (
+            <button
+              type="button"
+              className="brd-suggest"
+              title={`Inizia con "${input.suggestion} - "`}
+              onMouseDown={e => e.preventDefault()} // il focus resta nel campo
+              onClick={() => {
+                const v = `${input.suggestion} - `
+                setValue(v)
+                requestAnimationFrame(() => { const el = inputRef.current; if (el) { el.focus(); el.setSelectionRange(v.length, v.length) } })
+              }}
+            >
+              <span className="brd-suggest-text">{input.suggestion}</span>
+              <span className="brd-suggest-dash">&nbsp;–</span>
+            </button>
+          )}
+          </div>
         )}
         {children && <div className="brd-extra">{children}</div>}
         {error && <div className="brd-error">{error}</div>}

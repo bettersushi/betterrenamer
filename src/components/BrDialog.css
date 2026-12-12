@@ -54,10 +54,13 @@
   line-height: 1.5;
   color: var(--text-muted);
 }
+.brd-input-wrap {
+  position: relative;
+  margin-top: 14px;
+}
 .brd-input {
   width: 100%;
   box-sizing: border-box;
-  margin-top: 14px;
   padding: 11px 13px;
   font-size: 16px; /* niente zoom su iOS */
   font-family: inherit;
@@ -159,3 +162,35 @@
   color: rgba(229, 231, 235, 0.55);
   pointer-events: none;
 }
+
+/* Chip suggerimento dentro il campo vuoto (es. nome della cartella madre) */
+.brd-suggest {
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  max-width: calc(100% - 18px);
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border: 1px dashed color-mix(in srgb, var(--text-muted) 55%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--border) 45%, transparent);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+.brd-suggest:hover {
+  color: var(--text-primary);
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+}
+.brd-suggest-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.brd-suggest-dash { flex-shrink: 0; }
