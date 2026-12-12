@@ -5,6 +5,7 @@ import { staggerContainer, fadeItem } from '../motionVariants'
 import { listFiles, listFilesRecursive, renameFile, fetchFolderTooltipItems } from '../drive'
 import { getSessions, clearSessions, downloadCSV } from '../logs'
 import QuickLookModal from '../components/QuickLookModal'
+import FolderPreviewModal from '../components/FolderPreviewModal'
 import CbDot from '../components/CbDot'
 import StatusModal from '../components/StatusModal'
 import PalettePicker from '../components/PalettePicker'
@@ -176,6 +177,7 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
   const isMobile = useIsMobile()
   const [sideOpen, setSideOpen] = useState(() => !initialFolder && !(initialFolders && initialFolders.length > 0))
   const sideTouchX = useRef(null)
+  const [folderPreview, setFolderPreview] = useState(null) // cartella nel modale anteprime (tasto occhio)
   useEffect(() => {
     if (!isMobile || !embedded) return
     document.body.classList.add('br-renamer-mobile')
@@ -683,7 +685,7 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
                       {isFolder && (
                         <div
                           className="folder-preview-trigger"
-                          onClick={e => { e.stopPropagation(); setFolderTooltipMode(m => m === 'grid' ? 'list' : 'grid') }}
+                          onClick={e => { e.stopPropagation(); activeFolderRef.current = null; clearTimeout(folderHoverTimer.current); setFolderTooltip(null); setFolderPreview(file) }}
                           onMouseEnter={(e) => handleFolderEnter(e, file)}
                           onMouseMove={handleFolderMove}
                           onMouseLeave={handleFolderLeave}
@@ -979,6 +981,15 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
           </div>
         )
       })()}
+
+      {folderPreview && (
+        <FolderPreviewModal
+          folder={folderPreview}
+          accessToken={auth.accessToken}
+          onClose={() => setFolderPreview(null)}
+          onOpenFolder={f => handleFolderClick(f)}
+        />
+      )}
 
       {showStatus && <StatusModal auth={auth} onClose={() => setShowStatus(false)} />}
       {/* Logs sidebar */}

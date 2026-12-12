@@ -452,9 +452,11 @@
   min-height: 46px;
   font-size: 15px !important;
 }
-.rn-side-drawer .folder-preview-trigger,
 .rn-side-drawer .file-preview-col {
   display: none;
+}
+.rn-side-drawer .folder-preview-trigger {
+  opacity: 0.6; /* touch: occhio sempre visibile → apre il modale anteprime */
 }
 .rn-side-done {
   flex-shrink: 0;
@@ -577,4 +579,7 @@
 .rn-spin {
   display: flex;
   animation: spin 0.9s linear infinite;
+}
+.folder-preview-trigger {
+  cursor: pointer; /* click → modale anteprime */
 }

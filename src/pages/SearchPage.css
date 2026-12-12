@@ -1601,56 +1601,54 @@
   transform: none;
 }
 
-/* Maniglia tra sottocartelle e file: trascina per ridistribuire lo spazio (min 126px a testa) */
+/* Maniglia tra sottocartelle e file: solo l'impugnatura, a cavallo del confine tra le due
+   zone (non occupa spazio: lo spazio vuoto finisce al centro dell'impugnatura). Min 126px a testa. */
 .subfolder-split {
   position: relative;
   flex-shrink: 0;
-  height: 8px; /* impugnatura 6px + 1px sopra e sotto */
+  height: 0;
   margin: 0;
-  z-index: 2;
+  z-index: 4;
   cursor: row-resize;
   touch-action: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   -webkit-tap-highlight-color: transparent;
 }
-.subfolder-split::before {
-  content: '';
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  top: 50%;
-  height: 1px;
-  background: var(--border);
-}
 .subfolder-split-grip {
-  position: relative;
+  position: absolute;
+  left: 50%;
+  top: -3px;
   width: 44px;
   height: 6px;
+  margin-left: -22px;
   border-radius: 999px;
   background: var(--border);
-  box-shadow: 0 0 0 3px var(--bg);
-  transition: background 0.12s, width 0.12s;
+  transition: background 0.12s, width 0.12s, margin-left 0.12s;
+  pointer-events: none;
+}
+[data-theme="dark"] .subfolder-split-grip {
+  background: var(--primary); /* in scuro: colore d'accento, come un pulsante attivo */
 }
 .subfolder-split:hover .subfolder-split-grip,
 .subfolder-split:active .subfolder-split-grip {
   background: var(--primary);
   width: 56px;
+  margin-left: -28px;
 }
 .subfolder-split::after {
-  /* area di presa invisibile più alta della maniglia, senza occupare spazio */
+  /* area di presa invisibile attorno all'impugnatura */
   content: '';
   position: absolute;
-  left: 0;
-  right: 0;
-  top: -6px;
-  bottom: -6px;
+  left: calc(50% - 60px);
+  width: 120px;
+  top: -9px;
+  height: 18px;
 }
 @media (hover: none) {
   .subfolder-split::after {
-    top: -12px;
-    bottom: -12px;
+    left: calc(50% - 80px);
+    width: 160px;
+    top: -14px;
+    height: 28px;
   }
 }
 
