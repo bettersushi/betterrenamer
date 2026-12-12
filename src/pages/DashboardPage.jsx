@@ -12,7 +12,7 @@ import UserMenu from '../components/UserMenu'
 import ObliqueDivider from '../components/ObliqueDivider'
 import { useRenameQueue } from '../context/RenameQueueContext'
 import { useRenameRules } from '../hooks/useRenameRules'
-import { canHover } from '../hooks/useIsMobile'
+import { canHover, useIsMobile } from '../hooks/useIsMobile'
 import { getExt, isVideoFile, baseFolderName, buildLegacyPreview, formatETA, needsMediaMove, buildRenamePreviewForConfig } from '../renameQueueEngine'
 import './DashboardPage.css'
 
@@ -172,6 +172,15 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
 
   // Browser state
   const [folderPath, setFolderPath] = useState([{ id: 'root', name: 'My Drive' }])
+  // Mobile: sidebar del Renamer a scomparsa (aperta subito se non c'è una cartella di partenza)
+  const isMobile = useIsMobile()
+  const [sideOpen, setSideOpen] = useState(() => !initialFolder && !(initialFolders && initialFolders.length > 0))
+  const sideTouchX = useRef(null)
+  useEffect(() => {
+    if (!isMobile || !embedded) return
+    document.body.classList.add('br-renamer-mobile')
+    return () => document.body.classList.remove('br-renamer-mobile')
+  }, [isMobile, embedded])
   const [files, setFiles] = useState([])
   const [browserLoading, setBrowserLoading] = useState(false)
   const [browserError, setBrowserError] = useState('')
@@ -517,9 +526,26 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
         </div>
       )}
       {/* Header */}
-      <motion.div variants={fadeItem} className="header" style={{ padding: '12px 24px', flexShrink: 0, marginBottom: 0, justifyContent: 'flex-end' }}>
+      <motion.div variants={fadeItem} className="header" style={{ padding: isMobile ? '10px 12px' : '12px 24px', paddingTop: isMobile ? 'max(10px, env(safe-area-inset-top))' : undefined, flexShrink: 0, marginBottom: 0, justifyContent: isMobile ? 'space-between' : 'flex-end', gap: 10 }}>
+        {isMobile && (
+          <div className="rn-mobile-head">
+            <button className="rn-mobile-btn" onClick={() => setSideOpen(true)} title="Cartelle" aria-label="Apri cartelle">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+            </button>
+            <div className="rn-mobile-title" onClick={() => setSideOpen(true)}>
+              <span className="rn-mobile-kicker">Better Renamer</span>
+              <span className="rn-mobile-folder">
+                {checkedFolders.size > 0 && folderPath[folderPath.length - 1]?.id !== 'multi'
+                  ? `${checkedFolders.size} cartell${checkedFolders.size === 1 ? 'a' : 'e'} in ${folderPath[folderPath.length - 1]?.name}`
+                  : folderPath[folderPath.length - 1]?.name}
+              </span>
+            </div>
+          </div>
+        )}
         <div className="header-actions">
-          <button onClick={openLogs} className="btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><IconList /> Logs</button>
+          {isMobile
+            ? <button onClick={openLogs} className="rn-mobile-btn" title="Logs" aria-label="Logs"><IconList /></button>
+            : <button onClick={openLogs} className="btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><IconList /> Logs</button>}
           {!embedded && (
             <>
               <ObliqueDivider />
@@ -535,8 +561,8 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
           )}
           {embedded && onClose && (
             <>
-              <ObliqueDivider />
-              <button onClick={onClose} className="btn-secondary" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 34, height: 34, padding: 0 }} title="Chiudi">
+              {!isMobile && <ObliqueDivider />}
+              <button onClick={onClose} className={isMobile ? 'rn-mobile-btn' : 'btn-secondary'} style={isMobile ? undefined : { display: 'flex', alignItems: 'center', justifyContent: 'center', width: 34, height: 34, padding: 0 }} title="Chiudi" aria-label="Chiudi">
                 <IconXSmall />
               </button>
             </>
@@ -547,8 +573,17 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
       {/* Main content: sidebar + pannello destro */}
       <div className="tool-body">
 
-        {/* Sidebar browser */}
-        <motion.div variants={fadeItem} className="sidebar">
+        {/* Sidebar browser (mobile: drawer a scomparsa dedicato al Renamer) */}
+        {isMobile && <div className={`rn-side-backdrop${sideOpen ? ' open' : ''}`} onClick={() => setSideOpen(false)} />}
+        <motion.div
+          variants={fadeItem}
+          className={`sidebar${isMobile ? ' rn-side-drawer' : ''}${isMobile && sideOpen ? ' open' : ''}`}
+          onTouchStart={isMobile ? (e => { sideTouchX.current = e.touches[0].clientX }) : undefined}
+          onTouchEnd={isMobile ? (e => {
+            if (sideTouchX.current != null && sideTouchX.current - e.changedTouches[0].clientX > 60) setSideOpen(false)
+            sideTouchX.current = null
+          }) : undefined}
+        >
           <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
             <div className="breadcrumb" style={{ fontSize: '12px', margin: 0, flex: 1, minWidth: 0 }}>
               {folderPath.map((folder, idx) => (
@@ -654,11 +689,18 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
               </>
             )}
           </div>
-          <div style={{ fontSize: '11px', color: selectedFiles.length > 0 ? 'var(--primary)' : 'var(--text-muted)', textAlign: 'center', padding: '4px 0' }}>
+          {isMobile && (
+            <button className="btn-primary rn-side-done" onClick={() => setSideOpen(false)}>
+              Fatto · {checkedFolders.size > 0 && folderPath[folderPath.length - 1]?.id !== 'multi'
+                ? `${checkedFolders.size} cartell${checkedFolders.size === 1 ? 'a' : 'e'}`
+                : folderPath[folderPath.length - 1]?.name}
+            </button>
+          )}
+          {!isMobile && <div style={{ fontSize: '11px', color: selectedFiles.length > 0 ? 'var(--primary)' : 'var(--text-muted)', textAlign: 'center', padding: '4px 0' }}>
             {selectedFiles.length > 0
               ? `${selectedFiles.length} selezionato${selectedFiles.length > 1 ? 'i' : ''} · Spazio per anteprima`
               : 'Click · Cmd+click per più · Spazio anteprima'}
-          </div>
+          </div>}
           {recentFolders.length > 0 && (
             <div className="recent-folders">
               <div className="recent-folders-tags">
@@ -679,7 +721,7 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
         </motion.div>
 
         {/* Pannello destro: Modalità + Preview + Strumenti */}
-        <motion.div variants={fadeItem} style={{ flex: 1, overflowY: 'auto', padding: '16px 24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <motion.div variants={fadeItem} className={isMobile ? 'rn-main-mobile' : undefined} style={{ flex: 1, overflowY: 'auto', padding: isMobile ? '12px 12px 110px' : '16px 24px', display: 'flex', flexDirection: 'column', gap: isMobile ? '12px' : '16px' }}>
 
           {/* Modalità */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', flex: '0 0 auto', border: '1px solid var(--border)', borderRadius: '10px', padding: '14px' }}>
@@ -801,13 +843,13 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
               </div>
             )}
 
-            <button onClick={handleGeneratePreview} className="btn-primary" disabled={previewLoading} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+            {!isMobile && <button onClick={handleGeneratePreview} className="btn-primary" disabled={previewLoading} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
               <IconSearch /> {previewLoading ? 'Analisi in corso...' : 'Genera preview'}
-            </button>
+            </button>}
           </div>
 
           {/* Preview */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flex: 1, minHeight: 0, border: '1px solid var(--border)', borderRadius: '10px', padding: '14px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flex: isMobile ? 'none' : 1, minHeight: isMobile ? undefined : 0, border: '1px solid var(--border)', borderRadius: '10px', padding: isMobile ? '12px' : '14px' }}>
             <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 600, flexShrink: 0 }}>
               Preview
               {preview.length > 0 && <span style={{ marginLeft: '8px', fontSize: '12px', fontWeight: 400, color: 'var(--text-muted)' }}>{preview.length} file · {previewFolder?.name}</span>}
@@ -815,10 +857,32 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
 
             {previewError && <div className="error-message" style={{ fontSize: '12px', flexShrink: 0 }}>{previewError}</div>}
 
-            <div style={{ overflowY: 'auto', flex: 1, minHeight: 0, border: '1px dashed var(--border)', borderRadius: '8px' }}>
+            <div style={isMobile ? { border: '1px dashed var(--border)', borderRadius: '8px' } : { overflowY: 'auto', flex: 1, minHeight: 0, border: '1px dashed var(--border)', borderRadius: '8px' }}>
               {preview.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '30px 20px', color: 'var(--text-muted)', fontSize: '13px' }}>
                   {previewLoading ? 'Analisi cartelle in corso...' : 'Genera una preview per vedere i file che verranno rinominati.'}
+                </div>
+              ) : isMobile ? (
+                <div className="rn-preview-list">
+                  {[...preview.filter(needsAnyAction), ...preview.filter(p => !needsAnyAction(p))].map((item, idx, arr) => {
+                    const firstDoneIdx = arr.findIndex(p => !needsAnyAction(p))
+                    const isSeparator = firstDoneIdx > 0 && idx === firstDoneIdx
+                    const itemNeedsMove = needsMediaMove(item, moveOnly, organizeMedia)
+                    return (
+                      <div key={idx} className={`rn-preview-item${needsAnyAction(item) ? '' : ' done'}${isSeparator ? ' separator' : ''}`}>
+                        <div className="rn-preview-folder">{item.folderName}</div>
+                        <div className="rn-preview-old">{item.oldName}</div>
+                        <div className={`rn-preview-new${item.skip || moveOnly ? ' skip' : ''}`}>
+                          {moveOnly || item.skip ? 'già ok ✓' : <>→ {item.newName}</>}
+                        </div>
+                        {showMoveColumn && itemNeedsMove && (
+                          <div className="rn-preview-move">
+                            ↳ sposta in {baseFolderName(item.folderName)} {isVideoFile(item.oldName, item.mimeType) ? 'Vid' : 'Gif'}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
                 </div>
               ) : (
                 <table style={{ width: '100%', fontSize: '12px', borderCollapse: 'collapse' }}>
@@ -865,7 +929,7 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
               )}
             </div>
 
-            {preview.length > 0 && (() => {
+            {!isMobile && preview.length > 0 && (() => {
               const toProcessCount = preview.filter(needsAnyAction).length
               return (
                 <button onClick={handleAddToQueue} className="btn-primary" disabled={toProcessCount === 0} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', flexShrink: 0, opacity: toProcessCount === 0 ? 0.5 : 1 }}>
@@ -879,6 +943,34 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
 
         </motion.div>
       </div>
+
+      {/* Mobile: Genera preview / Aggiungi alla coda floating in basso */}
+      {isMobile && !sideOpen && (() => {
+        const toProcessCount = preview.filter(needsAnyAction).length
+        const hasPreview = preview.length > 0
+        return (
+          <div className="rn-fab-bar">
+            <button
+              onClick={handleGeneratePreview}
+              disabled={previewLoading}
+              className={`rn-fab${hasPreview ? ' secondary' : ' primary'}${hasPreview ? ' compact' : ''}`}
+              title={hasPreview ? 'Rigenera preview' : 'Genera preview'}
+              aria-label={hasPreview ? 'Rigenera preview' : 'Genera preview'}
+            >
+              {previewLoading
+                ? <span className="rn-spin"><IconRefresh /></span>
+                : hasPreview ? <IconRefresh /> : <IconSearch />}
+              {!hasPreview && <span>{previewLoading ? 'Analisi in corso…' : 'Genera preview'}</span>}
+            </button>
+            {hasPreview && (
+              <button onClick={handleAddToQueue} disabled={toProcessCount === 0} className="rn-fab primary">
+                <IconPlus />
+                <span>Aggiungi alla coda · <strong>{toProcessCount}</strong>{toProcessCount !== preview.length ? `/${preview.length}` : ''}</span>
+              </button>
+            )}
+          </div>
+        )
+      })()}
 
       {showStatus && <StatusModal auth={auth} onClose={() => setShowStatus(false)} />}
       {/* Logs sidebar */}

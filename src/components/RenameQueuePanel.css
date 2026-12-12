@@ -124,3 +124,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Renamer aperto su mobile: la barra Genera/Aggiungi occupa il fondo → la coda sale sopra */
+body.br-renamer-mobile .rq-panel.rq-mobile.rq-collapsed {
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 70px) !important;
+}
