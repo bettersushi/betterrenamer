@@ -48,11 +48,61 @@ export default function FolderPreviewModal({ folder, accessToken, onClose, onOpe
     return () => io.disconnect()
   }, [hasMore, shown])
 
+  // Swipe verso il basso per chiudere: parte dalla testata, o dalla griglia se è già in cima
+  const [dragY, setDragY] = useState(0)
+  const [dragging, setDragging] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  const swipe = useRef(null) // { y, armed }
+  const CLOSE_AT = 110
+  const onPanelTouchStart = e => {
+    if (leaving || e.touches.length > 1) return
+    const fromHead = !!e.target.closest('.fpm-head')
+    const atTop = (bodyRef.current?.scrollTop || 0) <= 0
+    swipe.current = (fromHead || atTop) ? { y: e.touches[0].clientY, armed: false } : null
+  }
+  const onPanelTouchMove = e => {
+    const sw = swipe.current
+    if (!sw) return
+    const dy = e.touches[0].clientY - sw.y
+    if (!sw.armed) {
+      if (dy < -4) { swipe.current = null; return } // verso l'alto: è uno scroll normale
+      if (dy < 8) return
+      sw.armed = true
+      setDragging(true)
+    }
+    setDragY(Math.max(0, dy))
+  }
+  const onPanelTouchEnd = () => {
+    const sw = swipe.current
+    swipe.current = null
+    if (!sw?.armed) return
+    setDragging(false)
+    if (dragY > CLOSE_AT) {
+      setLeaving(true)
+      setDragY(window.innerHeight)
+      setTimeout(onClose, 220)
+    } else setDragY(0)
+  }
+  const panelStyle = (dragY || dragging) ? {
+    transform: `translateY(${dragY}px)`,
+    transition: dragging ? 'none' : 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)',
+  } : undefined
+  const overlayStyle = dragY ? { opacity: Math.max(0.2, 1 - dragY / 500) } : undefined
+
   const sharp = url => url ? url.replace(/=s\d+$/, '=s400') : url
 
   return (
-    <div className="fpm-overlay" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="fpm-panel" role="dialog" aria-label={`Anteprime di ${folder.name}`}>
+    <div className="fpm-overlay" style={overlayStyle} onClick={e => { if (e.target === e.currentTarget) onClose() }}>
+      <div
+        className="fpm-panel"
+        role="dialog"
+        aria-label={`Anteprime di ${folder.name}`}
+        style={panelStyle}
+        onTouchStart={onPanelTouchStart}
+        onTouchMove={onPanelTouchMove}
+        onTouchEnd={onPanelTouchEnd}
+        onTouchCancel={onPanelTouchEnd}
+      >
         <div className="fpm-head">
           <svg width="16" height="16" viewBox="0 0 24 24" fill={folder.folderColorRgb || '#f59e0b'} stroke="none"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
           <div className="fpm-title">

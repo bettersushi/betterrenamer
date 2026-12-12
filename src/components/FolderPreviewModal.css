@@ -81,6 +81,7 @@
 }
 .fpm-body {
   overflow-y: auto;
+  overscroll-behavior-y: contain; /* in cima, il trascinamento chiude il modale invece di rimbalzare */
   padding: 10px;
 }
 .fpm-grid {
