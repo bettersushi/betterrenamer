@@ -1101,6 +1101,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   //   Ctrl+S                                     Modalità selezione on/off
   //   Ctrl+Shift+R                               Better Renamer (sulle cartelle selezionate, se ce ne sono)
   //   Ctrl+G                                     Converti in GIF ciò che è selezionato (cartelle o MP4)
+  //   Esc Esc (doppio, veloce)                   Toglie la selezione attiva
   const [shortcutHint, setShortcutHint] = useState(null) // messaggio breve a destra
   const hintTimer = useRef(null)
   const showHint = useCallback(msg => {
@@ -1142,6 +1143,14 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
       toggleRename: () => { setRenameMode(m => !m); setRenameDrafts({}); setSelectionMode(false); setSelectedIds(new Set()) },
       toggleSelect: () => { if (selectionMode) setCheckedTreeFolders(new Map()); setSelectionMode(m => !m); setSelectedIds(new Set()); setBulkDeleteConfirm(false); setRenameMode(false); setRenameDrafts({}) },
       renamer: () => openBetterRenamerFromToolbar(),
+      clearSelection: () => {
+        if (!selectionMode && !selectedIds.size && !checkedTreeFolders.size) return
+        setSelectedIds(new Set())
+        setCheckedTreeFolders(new Map())
+        setBulkDeleteConfirm(false)
+        setFolderColorPop(null)
+        setSelectionMode(false)
+      },
       gif: () => {
         if (folders.length === 1) setGifConvertSource({ folder: { id: folders[0].id, name: folders[0].name } })
         else if (folders.length > 1) setGifConvertSource({ folders })
@@ -1150,12 +1159,19 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
       },
     }
   }
+  const lastEscRef = useRef(0)
   useEffect(() => {
     const onKey = e => {
       if (e.repeat || e.metaKey) return
       const t = e.target
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
       if (document.querySelector('[role="dialog"], .brd-overlay, .fpm-overlay')) return // niente scorciatoie sopra un modale
+      if (e.key === 'Escape' && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+        const now = Date.now()
+        if (now - lastEscRef.current < 450) { lastEscRef.current = 0; shortcutsRef.current().clearSelection() }
+        else lastEscRef.current = now
+        return
+      }
       const k = e.code, c = e.ctrlKey, sh = e.shiftKey, al = e.altKey
       let action = null
       if ((c && !sh && !al && k === 'KeyN') || (!c && sh && !al && k === 'KeyF') || (!c && al && !sh && k === 'KeyN')) action = 'newFolder'
