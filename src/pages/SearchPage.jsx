@@ -34,6 +34,7 @@ import GifConvertModal from '../components/GifConvertModal'
 import VideoThumbPickerModal from '../components/VideoThumbPickerModal'
 import FloatingBulkBar from '../components/FloatingBulkBar'
 import FolderPreviewModal from '../components/FolderPreviewModal'
+import BrDialog from '../components/BrDialog'
 import { FOLDER_COLORS } from '../driveFolderColors'
 import { isMp4 } from '../videoToGif'
 import { needsVideoThumbnail, isVideo } from '../videoThumbnail'
@@ -488,6 +489,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   // Selezione cartelle (stessa Map delle spunte nell'albero): barra floating dedicata
   const [bulkFolderMoveActive, setBulkFolderMoveActive] = useState(false)
   const [folderColorPop, setFolderColorPop] = useState(null) // { x, y }
+  const [newFolderDialog, setNewFolderDialog] = useState(null) // { parentId, parentName }
   // Altezza regolabile della zona sottocartelle (maniglia tra cartelle e file), min 126px a testa
   const SUBFOLDER_MIN = 126
   const [subfolderMax, setSubfolderMax] = useState(() => {
@@ -1069,16 +1071,21 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
     removeFoldersFromView(done)
   }, [auth.accessToken, checkedTreeFolders, selectedIds, handleBulkDelete, clearFolderSelection, removeFoldersFromView])
 
-  const handleCreateFolder = useCallback(async (parentId, parentName) => {
-    const name = window.prompt(`Nome della nuova cartella in "${parentName}":`)
-    if (!name || !name.trim()) return
+  // Apre il dialog "Nuova cartella" (non più il prompt del browser)
+  const handleCreateFolder = useCallback((parentId, parentName) => {
+    setNewFolderDialog({ parentId, parentName })
+  }, [])
+  const createFolderNamed = useCallback(async ({ parentId }, name) => {
+    let newFolder
     try {
-      const newFolder = await createFolder(auth.accessToken, name.trim(), parentId)
-      setCurrentSubfolders(sf => [...sf, newFolder])
-      setTreeChildren(t => ({ ...t, [parentId]: [...(t[parentId] || []), newFolder] }))
+      newFolder = await createFolder(auth.accessToken, name, parentId)
     } catch (e) {
-      alert('Errore nella creazione della cartella: ' + e.message)
+      throw new Error('Non è stato possibile creare la cartella: ' + e.message)
     }
+    // solo se stiamo guardando quella cartella la nuova va tra le sottocartelle visibili
+    if (parentId === (activeFolderIdRef.current || 'root')) setCurrentSubfolders(sf => [...sf, newFolder])
+    setTreeChildren(t => ({ ...t, [parentId]: [...(t[parentId] || []), newFolder] }))
+    setNewFolderDialog(null)
   }, [auth.accessToken])
 
   const handleRenameFolder = useCallback(async (folder, newName) => {
@@ -2828,6 +2835,18 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
             : `Sposta ${checkedTreeFolders.size} cartell${checkedTreeFolders.size === 1 ? 'a' : 'e'} in…`}
           onClose={() => setBulkFolderMoveActive(false)}
           onConfirm={(target) => handleBulkFolderMove(target)}
+        />
+      )}
+
+      {newFolderDialog && (
+        <BrDialog
+          title="Nuova cartella"
+          message={<>Verrà creata in <strong style={{ color: 'var(--text-primary)' }}>{newFolderDialog.parentName || 'My Drive'}</strong></>}
+          icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>}
+          input={{ placeholder: 'Nome della cartella' }}
+          confirmLabel="Crea cartella"
+          onConfirm={name => createFolderNamed(newFolderDialog, name)}
+          onCancel={() => setNewFolderDialog(null)}
         />
       )}
 
