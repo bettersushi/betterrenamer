@@ -469,6 +469,8 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
   const mobileSearchInputRef = useRef(null)
   const drawerTouchX = useRef(null)
+  const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false)
+  const breadcrumbRowRef = useRef(null)
   useEffect(() => { if (!isMobile) { setDrawerOpen(false); setMobileSearchOpen(false) } }, [isMobile])
   useEffect(() => { if (mobileSearchOpen) mobileSearchInputRef.current?.focus() }, [mobileSearchOpen])
   const [movingFolder, setMovingFolder] = useState(null)
@@ -1368,6 +1370,34 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
     </div>
   )
 
+  // Percorso della cartella attiva ricostruito dall'albero già caricato
+  // (null = percorso sconosciuto, es. cartella raggiunta da una ricerca)
+  const breadcrumbPath = useMemo(() => {
+    if (!activeFolderId || activeFolderId === 'root') return [{ id: 'root', name: 'My Drive' }]
+    const parentOf = {}
+    Object.entries(treeChildren).forEach(([pid, kids]) => (kids || []).forEach(k => { parentOf[k.id] = { pid, name: k.name } }))
+    const chain = []
+    let id = activeFolderId
+    for (let guard = 0; id && id !== 'root' && guard < 60; guard++) {
+      const p = parentOf[id]
+      chain.unshift({ id, name: id === activeFolderId ? (activeFolderName || p?.name) : p?.name })
+      if (!p) return null
+      id = p.pid
+    }
+    return [{ id: 'root', name: 'My Drive' }, ...chain]
+  }, [activeFolderId, activeFolderName, treeChildren])
+
+  useEffect(() => {
+    const el = breadcrumbRowRef.current
+    if (el) el.scrollLeft = el.scrollWidth
+  }, [breadcrumbPath, isMobile])
+
+  const goToHistoryEntry = (entry) => {
+    if (entry.snapshot) restoreState(entry.snapshot)
+    else if (entry.type === 'folder') selectFolder(entry.folderId, entry.label)
+    else if (entry.type === 'search') handleGlobalSearch(entry.query)
+  }
+
   const handleMacroTool = (key) => {
     if (key === 'renamer') { setRenameMegaModalFolder(null); setRenameMegaModalFolders(null); setShowRenameMegaModal(true) }
     else if (key === 'batch') setShowBatchOps(true)
@@ -1725,8 +1755,83 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
             </div>
           </div>
 
+          {/* Mobile: Indietro solo icona + menu cartelle recenti; breadcrumb su riga a parte */}
+          {isMobile && (
+            <div className="mobile-subbar">
+              <div className="mobile-subbar-row">
+                {viewStack.length > 0 && (
+                  <button onClick={popView} className="mobile-subbar-btn back" title="Indietro" aria-label="Indietro">
+                    <IconChevronLeft />
+                  </button>
+                )}
+                {navHistory.length > 0 && (
+                  <div style={{ position: 'relative' }}>
+                    <button
+                      className={`mobile-subbar-btn recent${mobileHistoryOpen ? ' active' : ''}`}
+                      onClick={() => setMobileHistoryOpen(o => !o)}
+                      title="Cartelle recenti"
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
+                      <span>Recenti</span>
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ transform: mobileHistoryOpen ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }}><polyline points="6 9 12 15 18 9"/></svg>
+                    </button>
+                    {mobileHistoryOpen && (
+                      <>
+                        <div className="mobile-subbar-scrim" onClick={() => setMobileHistoryOpen(false)} />
+                        <div className="mobile-history-menu">
+                          {navHistory.map(entry => (
+                            <button key={entry.key} className="mhm-item" onClick={() => { setMobileHistoryOpen(false); goToHistoryEntry(entry) }}>
+                              <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                                <NavHistoryIcon type={entry.type} />
+                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{entry.label}</span>
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+                <div style={{ flex: 1 }} />
+                {videoFiles.length >= 2 && (
+                  <button className="mobile-subbar-btn" onClick={() => openWizard(videoFiles, activeFolderId, activeFolderName)} title="Monta video" aria-label="Monta video">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="2" width="20" height="20" rx="2"/><polygon points="10,8 16,12 10,16"/></svg>
+                  </button>
+                )}
+                {!similarTo && (
+                  <button className="mobile-subbar-btn" onClick={handleRefreshGrid} disabled={loading || globalLoading} title="Ricarica" aria-label="Ricarica">
+                    <span style={{ display: 'flex', animation: (loading || globalLoading) ? 'spin 0.9s linear infinite' : 'none' }}><IconRefresh /></span>
+                  </button>
+                )}
+              </div>
+              {!similarTo && !globalResults && (
+                <div className="mobile-breadcrumbs" ref={breadcrumbRowRef}>
+                  {(breadcrumbPath || [{ id: activeFolderId, name: activeFolderName }]).map((c, i, arr) => {
+                    const last = i === arr.length - 1
+                    return (
+                      <span key={c.id || i} className="mobile-crumb-wrap">
+                        {i > 0 && <span className="mobile-crumb-sep">›</span>}
+                        {!breadcrumbPath && i === 0 && <span className="mobile-crumb-sep">…›</span>}
+                        <button
+                          className={`mobile-crumb${last ? ' current' : ''}`}
+                          disabled={last}
+                          onClick={() => selectFolder(c.id, c.name)}
+                        >
+                          {i === 0 && breadcrumbPath && (
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="#f59e0b" stroke="none"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
+                          )}
+                          {c.name}
+                        </button>
+                      </span>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Back button + tag cloud row */}
-          <div className="search-sub-toolbar">
+          {!isMobile && <div className="search-sub-toolbar">
             {viewStack.length > 0 && (
               <button onClick={popView} className="sub-toolbar-back">
                 <IconChevronLeft /> Indietro
@@ -1813,7 +1918,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                 Monta video
               </button>
             )}
-          </div>
+          </div>}
 
           {/* Similarity banner */}
           {similarTo && (
