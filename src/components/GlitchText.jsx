@@ -8,16 +8,14 @@ const GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789#$
 const randGlyph = () => GLYPHS[Math.floor(Math.random() * GLYPHS.length)]
 const scramble = chars => chars.map(c => (c === ' ' ? ' ' : randGlyph())).join('')
 
-const reducedMotion = () =>
-  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-
 /**
  * Sceglie a caso quali elementi di una lista appena caricata faranno il giochino:
  * a volte nessuno, altrimenti 1, 2 o al massimo 3.
  */
 export function pickGlitchIds(ids) {
   const out = new Set()
-  if (!ids?.length || reducedMotion() || Math.random() < 0.35) return out
+  // Non si guarda "riduci movimento": è solo testo che cambia, nessun movimento sullo schermo
+  if (!ids?.length || Math.random() < 0.35) return out
   const k = Math.min(ids.length, 1 + Math.floor(Math.random() * 3))
   const pool = [...ids]
   while (out.size < k) out.add(pool.splice(Math.floor(Math.random() * pool.length), 1)[0])
