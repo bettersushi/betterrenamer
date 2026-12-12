@@ -414,3 +414,55 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Rinomina di più cartelle */
+.bfr-label {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.bfr-prefix {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bfr-prefix .brd-input { margin-top: 6px; flex: 1; min-width: 0; }
+.bfr-sep {
+  margin-top: 6px;
+  flex-shrink: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.bfr-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.bfr-check input { width: 16px; height: 16px; padding: 0; margin: 0; accent-color: var(--primary); }
+.bfr-check em { font-style: normal; color: var(--text-muted); font-size: 12px; }
+.bfr-list {
+  margin-top: 12px;
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+}
+.bfr-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 8px;
+  padding: 3px 0;
+}
+.bfr-row.same { opacity: 0.45; }
+.bfr-from, .bfr-to { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bfr-from { color: var(--text-muted); }
+.bfr-to { color: var(--text-primary); font-weight: 500; }
+.bfr-arrow { color: var(--text-muted); }

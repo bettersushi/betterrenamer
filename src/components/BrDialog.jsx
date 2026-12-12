@@ -95,7 +95,12 @@ export default function BrDialog({
 
   useEffect(() => {
     // azioni pericolose: focus su Annulla, così un Invio di troppo non conferma
-    const t = setTimeout(() => (input ? inputRef.current?.select() : (danger ? cancelRef : confirmRef).current?.focus()), 30)
+    const t = setTimeout(() => {
+      // un campo nei children ha già il focus (autoFocus): non rubarglielo
+      const a = document.activeElement
+      if (!input && a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && a.closest('.brd-panel')) return
+      input ? inputRef.current?.select() : (danger ? cancelRef : confirmRef).current?.focus()
+    }, 30)
     return () => clearTimeout(t)
     // solo all'apertura: rifarlo a ogni render riselezionerebbe il testo mentre si scrive
     // eslint-disable-next-line react-hooks/exhaustive-deps

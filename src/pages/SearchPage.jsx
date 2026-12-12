@@ -29,6 +29,7 @@ import MobileHeaderMenu from '../components/MobileHeaderMenu'
 import logoSearchIcon from '../assets/logo-bs.svg'
 import BetterRenamerModal from '../components/BetterRenamerModal'
 import GlitchText, { pickGlitchIds } from '../components/GlitchText'
+import BulkFolderRenameModal from '../components/BulkFolderRenameModal'
 import CbDot from '../components/CbDot'
 import BatchOpsModal from '../components/BatchOpsModal'
 import GifConvertModal from '../components/GifConvertModal'
@@ -1280,6 +1281,22 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
     } catch (e) {
       alert('Errore nel rinominare la cartella: ' + e.message)
     }
+  }, [auth.accessToken])
+
+  // Rinomina di più cartelle (prefisso / maiuscole): changes = [{ folder, to }]
+  const [bulkFolderRename, setBulkFolderRename] = useState(null) // array di cartelle
+  const handleBulkFolderRename = useCallback(async (changes) => {
+    const done = new Map(), errors = []
+    for (const { folder, to } of changes) {
+      try { await renameFile(auth.accessToken, folder.id, to); done.set(folder.id, to) }
+      catch { errors.push(folder.name) }
+    }
+    const apply = x => (done.has(x.id) ? { ...x, name: done.get(x.id) } : x)
+    setCurrentSubfolders(sf => sf.map(apply))
+    setTreeChildren(t => { const c = { ...t }; Object.keys(c).forEach(k => { c[k] = c[k].map(apply) }); return c })
+    setCheckedTreeFolders(m => { const n = new Map(); m.forEach((v, k) => n.set(k, apply(v))); return n })
+    if (errors.length) throw new Error(`Rinominate ${done.size} di ${changes.length}. Non riuscite: ${errors.join(', ')}`)
+    setBulkFolderRename(null)
   }, [auth.accessToken])
 
   const handleColorFolder = useCallback(async (folder, hexColor) => {
@@ -3053,8 +3070,8 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                     <IconRenameBulk /><span className="bulk-label">Better Renamer</span>
                   </button>
                 )}
-                {single && !mixed && (
-                  <button className="bulk-btn" onClick={() => setRenameFolder(single)} title="Rinomina">
+                {!mixed && (
+                  <button className="bulk-btn" onClick={() => (single ? setRenameFolder(single) : setBulkFolderRename(folders))} title={single ? 'Rinomina' : 'Rinomina le cartelle (prefisso, maiuscole)'}>
                     <IconPencilBulk /><span className="bulk-label">Rinomina</span>
                   </button>
                 )}
@@ -3151,6 +3168,14 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
       )}
 
       {shortcutHint && <div className="shortcut-hint" role="status">{shortcutHint}</div>}
+
+      {bulkFolderRename && (
+        <BulkFolderRenameModal
+          folders={bulkFolderRename}
+          onRename={handleBulkFolderRename}
+          onClose={() => setBulkFolderRename(null)}
+        />
+      )}
 
       {/* Undo toast */}
       {undoToast && (
