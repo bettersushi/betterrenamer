@@ -1606,6 +1606,10 @@
 
 /* Maniglia tra sottocartelle e file: solo l'impugnatura, a cavallo del confine tra le due
    zone (non occupa spazio: lo spazio vuoto finisce al centro dell'impugnatura). Min 126px a testa. */
+/* Desktop: un po' d'aria tra l'ultima fila di cartelle e l'impugnatura di resize */
+@media (hover: hover) and (pointer: fine) {
+  .subfolder-grid { padding-bottom: 14px; }
+}
 .subfolder-split {
   position: relative;
   flex-shrink: 0;
