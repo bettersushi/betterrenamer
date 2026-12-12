@@ -167,8 +167,11 @@
 .brd-suggest {
   position: absolute;
   left: 9px;
-  top: 50%;
-  transform: translateY(-50%);
+  /* centrata senza transform: la regola globale button:hover usa transform e la faceva rimbalzare */
+  top: 0;
+  bottom: 0;
+  margin: auto 0;
+  height: fit-content;
   max-width: calc(100% - 18px);
   display: inline-flex;
   align-items: center;
@@ -181,6 +184,10 @@
   font-size: 13.5px;
   cursor: pointer;
   transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+.brd-suggest,
+.brd-suggest:hover {
+  transform: none;
 }
 .brd-suggest:hover {
   color: var(--text-primary);
