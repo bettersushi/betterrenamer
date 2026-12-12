@@ -17,9 +17,9 @@ export function pickGlitchIds(ids) {
   const out = new Set()
   // Non si guarda "riduci movimento": è solo testo che cambia, nessun movimento sullo schermo
   if (!ids?.length || Math.random() < 0.35) return out
-  // Più liste caricate insieme (es. albero ripristinato): il giochino tocca solo alla prima
+  // Più liste comparse insieme (es. albero ripristinato): il giochino tocca solo alla prima
   const now = Date.now()
-  if (now - lastPick < 1500) return out
+  if (now - lastPick < 800) return out
   lastPick = now
   // Di solito 1, a volte 2, raramente 3
   const r = Math.random()

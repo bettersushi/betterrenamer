@@ -1630,7 +1630,9 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   )
 
   const rootFolders = treeChildren['root'] || []
-  const rootGlitchIds = useMemo(() => pickGlitchIds(rootFolders.map(f => f.id)), [treeChildren['root']]) // eslint-disable-line react-hooks/exhaustive-deps
+  const rootGlitchRef = useRef(null) // scelta una volta sola, quando le cartelle principali compaiono
+  if (!rootGlitchRef.current && rootFolders.length) rootGlitchRef.current = pickGlitchIds(rootFolders.map(f => f.id))
+  const rootGlitchIds = rootGlitchRef.current || new Set()
   const showSubfolderSidebar = currentSubfolders.length > 0 && similarTo === null
   const canDragToFolders = globalResults === null && similarTo === null
 
@@ -1734,12 +1736,13 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
             </div>
 
             {/* Tree children of root */}
-            {rootFolders.map(f => (
+            {rootFolders.map((f, rootIndex) => (
               <TreeNodeFull
                 key={f.id}
                 folder={f}
                 depth={1}
                 glitch={rootGlitchIds.has(f.id)}
+                enterIndex={rootIndex}
                 siblingIds={rootFolders.map(s => s.id)}
                 treeExpanded={treeExpanded}
                 treeChildren={treeChildren}
@@ -3158,19 +3161,22 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
 }
 
 // Recursive tree node with full tree state passed as props
-function TreeNodeFull({ folder, depth, glitch = false, siblingIds = [], treeExpanded, treeChildren, treeLoading, activeId, onToggle, onSelect, dragOverFolder, setDragOverFolder, onDropPhoto, onContextMenu, checkedTreeFolders, onToggleCheck, onFolderEnter, onFolderMove, onFolderLeave, chevronToggles = false }) {
+function TreeNodeFull({ folder, depth, glitch = false, enterIndex = null, siblingIds = [], treeExpanded, treeChildren, treeLoading, activeId, onToggle, onSelect, dragOverFolder, setDragOverFolder, onDropPhoto, onContextMenu, checkedTreeFolders, onToggleCheck, onFolderEnter, onFolderMove, onFolderLeave, chevronToggles = false }) {
   const expanded = treeExpanded[folder.id]
   const loading = treeLoading[folder.id]
   const children = treeChildren[folder.id]
   const hasChildren = children === undefined || children.length > 0
 
   const childSiblingIds = (children || []).map(c => c.id)
-  // A ogni apertura della lista, 0–3 cartelle a caso compaiono col giochino "MS-DOS"
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const glitchIds = useMemo(() => (expanded && children ? pickGlitchIds(childSiblingIds) : new Set()), [children, expanded])
+  // A ogni apertura della lista, 0–3 cartelle a caso compaiono col giochino "MS-DOS".
+  // Scelta fatta UNA volta quando la lista compare: la stessa lista arriva spesso due volte
+  // da Drive (apertura + selezione) e una seconda scelta la annullava.
+  const glitchRef = useRef({ open: false, ids: new Set() })
+  const listOpen = !!(expanded && children)
+  if (listOpen && !glitchRef.current.open) glitchRef.current = { open: true, ids: pickGlitchIds(childSiblingIds) }
+  else if (!listOpen && glitchRef.current.open) glitchRef.current = { open: false, ids: new Set() }
+  const glitchIds = glitchRef.current.ids
 
-  // Larghezze casuali e diverse tra loro, stabili per l'intera durata del caricamento
-  const skeletonWidths = useMemo(() => [1, 2, 3, 4].map(() => 40 + Math.random() * 45), [folder.id, loading])
 
   const springTimerRef = useRef(null)
   const clearSpringTimer = () => {
@@ -3180,8 +3186,8 @@ function TreeNodeFull({ folder, depth, glitch = false, siblingIds = [], treeExpa
   return (
     <div className="tree-node-wrap">
       <div
-        className={`tree-node${activeId === folder.id ? ' active' : ''}${checkedTreeFolders?.has(folder.id) ? ' checked' : ''}${dragOverFolder === folder.id ? ' drop-target' : ''}`}
-        style={{ paddingLeft: 8 + (depth - 1) * 12 }}
+        className={`tree-node${activeId === folder.id ? ' active' : ''}${checkedTreeFolders?.has(folder.id) ? ' checked' : ''}${dragOverFolder === folder.id ? ' drop-target' : ''}${enterIndex != null ? ' tree-enter' : ''}`}
+        style={{ paddingLeft: 8 + (depth - 1) * 12, animationDelay: enterIndex != null ? `${Math.min(enterIndex, 12) * 22}ms` : undefined }}
         onClick={() => onSelect(folder, siblingIds)}
         onDragOver={e => {
           e.preventDefault()
@@ -3234,12 +3240,13 @@ function TreeNodeFull({ folder, depth, glitch = false, siblingIds = [], treeExpa
           <GlitchText text={folder.name} active={glitch} />
         </span>
       </div>
-      {expanded && children && children.map(c => (
+      {expanded && children && children.map((c, childIndex) => (
         <TreeNodeFull
           key={c.id}
           folder={c}
           depth={depth + 1}
           glitch={glitchIds.has(c.id)}
+          enterIndex={childIndex}
           siblingIds={childSiblingIds}
           treeExpanded={treeExpanded}
           treeChildren={treeChildren}
@@ -3259,14 +3266,7 @@ function TreeNodeFull({ folder, depth, glitch = false, siblingIds = [], treeExpa
           chevronToggles={chevronToggles}
         />
       ))}
-      {/* skeleton while loading children */}
-      {expanded && loading && !children && (
-        <div style={{ paddingLeft: 8 + (depth + 1) * 12 }}>
-          {skeletonWidths.map((w, i) => (
-            <div key={i} className="tree-skeleton" style={{ width: `${w}%`, animationDelay: `${i * 120}ms` }} />
-          ))}
-        </div>
-      )}
+
     </div>
   )
 }

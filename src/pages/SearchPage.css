@@ -1918,3 +1918,12 @@
   border-radius: 1px;
   animation: crumbBlink 0.5s steps(1, end) infinite;
 }
+
+/* Voci dell'albero appena caricate: fade veloce + piccolo scivolamento verso destra, a cascata */
+.tree-node.tree-enter {
+  animation: treeEnter 0.22s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@keyframes treeEnter {
+  from { opacity: 0; transform: translateX(-6px); }
+  to { opacity: 1; transform: translateX(0); }
+}
