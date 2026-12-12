@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 
-// true sotto i 768px di larghezza (telefoni, tablet piccoli in verticale).
+// true sotto i 768px di larghezza (telefoni, tablet piccoli in verticale) OPPURE schermo touch
+// basso (telefono girato in orizzontale: largo ~850-930px ma alto <500px; i tablet restano esclusi).
 // Segue i cambi di orientamento/ridimensionamento.
-export const MOBILE_QUERY = '(max-width: 768px)'
+export const MOBILE_QUERY = '(max-width: 768px), (pointer: coarse) and (max-height: 500px)'
 
 export function useIsMobile() {
   const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia(MOBILE_QUERY).matches)

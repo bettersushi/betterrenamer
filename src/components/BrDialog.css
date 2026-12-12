@@ -121,7 +121,7 @@
   cursor: default;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (pointer: coarse) and (max-height: 500px) {
   .brd-actions .brd-btn {
     flex: 1;
     min-height: 46px;

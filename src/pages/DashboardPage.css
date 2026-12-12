@@ -129,7 +129,7 @@
   transform: translateX(0);
 }
 
-@media (max-width: 600px) {
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
   .logs-drawer {
     width: 100vw;
     min-width: 0;

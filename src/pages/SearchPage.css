@@ -842,7 +842,7 @@
 }
 
 /* Mobile: solo icone */
-@media (max-width: 600px) {
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
   .bulk-action-bar {
     right: 10px;
     min-width: 0;
@@ -1730,4 +1730,12 @@
 }
 .folder-color-swatch:hover {
   transform: scale(1.12);
+}
+
+/* Telefono in orizzontale: poca altezza → parte alta più compatta */
+@media (pointer: coarse) and (max-height: 500px) {
+  .header { padding-top: 4px !important; padding-bottom: 4px !important; }
+  .search-bar-row.mobile { padding: 4px 10px; }
+  .mobile-subbar-row { padding: 4px 10px 2px; }
+  .mobile-breadcrumbs { padding: 0 10px 4px; }
 }

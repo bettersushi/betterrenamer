@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch'
 import './QuickLookModal.css'
 import { driveMediaUrl } from '../mediaStream'
+import { MOBILE_QUERY } from '../hooks/useIsMobile'
 
 function computeMasonryCols() {
   if (typeof window === 'undefined') return 3
@@ -507,7 +508,7 @@ export default function QuickLookModal({ files, auth, onClose, onPrev, onNext, c
     if (closingRef.current) return
     closingRef.current = true
     setClosing(true)
-    const mobile = window.matchMedia('(max-width: 768px)').matches
+    const mobile = window.matchMedia(MOBILE_QUERY).matches
     setTimeout(() => onClose(), mobile ? 260 : 120)
   }, [onClose])
 
