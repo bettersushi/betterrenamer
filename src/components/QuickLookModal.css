@@ -174,3 +174,45 @@
   padding: 0;
   background-color: transparent;
 }
+
+/* ── Intestazione ── */
+.ql-head-name {
+  min-width: 0;
+  white-space: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ql-head-name::-webkit-scrollbar {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .ql-head {
+    padding: 8px 10px !important;
+    padding-top: max(8px, env(safe-area-inset-top)) !important;
+  }
+  .ql-head-left {
+    gap: 6px !important;
+  }
+  .ql-head-hint {
+    display: none; /* niente tastiera su telefono */
+  }
+  .ql-head-name {
+    font-size: 12px !important;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x;
+  }
+  .ql-head-count {
+    font-size: 11px !important;
+  }
+  .ql-head-arrow {
+    font-size: 15px !important;
+    padding: 4px !important;
+  }
+  .ql-head-close {
+    font-size: 17px !important;
+    width: 32px;
+    height: 32px;
+  }
+}

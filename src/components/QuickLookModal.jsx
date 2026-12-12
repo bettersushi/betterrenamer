@@ -197,15 +197,16 @@ function FilePreview({ file, token, loop = false, onLoopChange, big = false, swi
     swipeGateRef.current = (clientY) => {
       if (isVideo(file)) {
         const v = videoElRef.current?.getBoundingClientRect()
-        if (v && clientY > v.bottom - 70) return { prev: false, next: false }
-        return { prev: true, next: true }
+        if (v && clientY > v.bottom - 70) return { prev: false, next: false, close: false }
+        return { prev: true, next: true, close: true }
       }
       const st = (transformRef.current?.state || transformRef.current?.instance?.transformState)
       const c = containerRef.current
-      if (!st || !c || !naturalSize) return { prev: true, next: true }
-      if (st.scale <= computeFitScale() * 1.02) return { prev: true, next: true }
+      if (!st || !c || !naturalSize) return { prev: true, next: true, close: true }
+      if (st.scale <= computeFitScale() * 1.02) return { prev: true, next: true, close: true }
       const contentW = naturalSize.w * st.scale
       return {
+        close: st.positionY >= -2,                         // ingrandita: chiude solo se già in cima
         prev: st.positionX >= -2,                          // già al bordo sinistro → swipe a destra = precedente
         next: st.positionX + contentW <= c.clientWidth + 2, // già al bordo destro → swipe a sinistra = successiva
       }
@@ -491,28 +492,57 @@ export default function QuickLookModal({ files, auth, onClose, onPrev, onNext, c
   const goPrev = isGridFocused ? () => setFocusedIndex(i => Math.max(0, i - 1)) : onPrev
   const goNext = isGridFocused ? () => setFocusedIndex(i => Math.min(files.length - 1, i + 1)) : onNext
 
-  // Swipe orizzontale con un dito: sinistra = successivo, destra = precedente
+  // Gesti con un dito: sinistra = successivo, destra = precedente, giù = chiudi.
+  // Il contenuto segue il dito (solo nelle direzioni consentite dal gate di FilePreview).
   const swipeGateRef = useRef(null)
   const swipeRef = useRef(null)
+  const [swipeDrag, setSwipeDrag] = useState(null) // { dx, dy, axis }
+  // Carosello: la foto esce dal lato dello swipe e la nuova entra dall'altro
+  const [slide, setSlide] = useState(null) // { x, anim }
+  const slideTo = (dir) => { // dir: 1 = successiva, -1 = precedente
+    const W = window.innerWidth
+    setSlide({ x: -dir * W, anim: true })
+    setTimeout(() => {
+      if (dir > 0) goNext(); else goPrev()
+      setSlide({ x: dir * W, anim: false })
+      requestAnimationFrame(() => requestAnimationFrame(() => setSlide({ x: 0, anim: true })))
+      setTimeout(() => setSlide(null), 260)
+    }, 170)
+  }
   const onSwipeStart = (e) => {
-    if (!hasNav || e.touches.length !== 1) { swipeRef.current = null; return }
+    if (e.touches.length !== 1) { swipeRef.current = null; setSwipeDrag(null); return }
     const t = e.touches[0]
-    const gate = swipeGateRef.current ? swipeGateRef.current(t.clientY) : { prev: true, next: true }
-    swipeRef.current = { x: t.clientX, y: t.clientY, time: Date.now(), gate, multi: false }
+    const gate = swipeGateRef.current ? swipeGateRef.current(t.clientY) : { prev: true, next: true, close: true }
+    if (!hasNav) { gate.prev = false; gate.next = false }
+    if (curIdx <= 0) gate.prev = false                 // niente oltre la prima/ultima
+    if (curIdx >= totalCount - 1) gate.next = false
+    swipeRef.current = { x: t.clientX, y: t.clientY, time: Date.now(), gate, axis: null }
   }
   const onSwipeMove = (e) => {
-    if (swipeRef.current && e.touches.length > 1) swipeRef.current.multi = true // pinch: niente swipe
+    const sw = swipeRef.current
+    if (!sw) return
+    if (e.touches.length > 1) { swipeRef.current = null; setSwipeDrag(null); return } // pinch
+    const t = e.touches[0]
+    const dx = t.clientX - sw.x
+    const dy = t.clientY - sw.y
+    if (!sw.axis && Math.hypot(dx, dy) > 10) sw.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+    if (sw.axis === 'x' && ((dx < 0 && sw.gate.next) || (dx > 0 && sw.gate.prev))) setSwipeDrag({ dx, dy: 0, axis: 'x' })
+    else if (sw.axis === 'y' && dy > 0 && sw.gate.close) setSwipeDrag({ dx: 0, dy, axis: 'y' })
+    else setSwipeDrag(null)
   }
   const onSwipeEnd = (e) => {
     const sw = swipeRef.current
     swipeRef.current = null
-    if (!sw || sw.multi || e.touches.length > 0) return
-    const t = e.changedTouches[0]
-    const dx = t.clientX - sw.x
-    const dy = t.clientY - sw.y
-    if (Date.now() - sw.time > 700 || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return
-    if (dx < 0 && sw.gate.next) goNext()
-    else if (dx > 0 && sw.gate.prev) goPrev()
+    const d = swipeDrag
+    setSwipeDrag(null)
+    if (!sw || !d || e.touches.length > 0) return
+    const fast = Date.now() - sw.time < 300
+    if (d.axis === 'x') {
+      if (Math.abs(d.dx) < 70 && !(fast && Math.abs(d.dx) > 35)) return
+      slideTo(d.dx < 0 ? 1 : -1)
+    } else if (d.axis === 'y' && (d.dy > 110 || (fast && d.dy > 50))) {
+      onClose()
+    }
   }
 
   useEffect(() => { setFocusedIndex(null) }, [files])
@@ -551,36 +581,38 @@ export default function QuickLookModal({ files, auth, onClose, onPrev, onNext, c
       onClick={e => { if (e.target === e.currentTarget) onClose() }}
       style={{
         position: 'fixed', inset: 0, zIndex: 1000,
-        background: 'rgba(0,0,0,0.85)',
+        background: `rgba(0,0,0,${swipeDrag?.axis === 'y' ? 0.85 * Math.max(0.2, 1 - swipeDrag.dy / 400) : 0.85})`,
         display: 'flex', flexDirection: 'column',
       }}
     >
       {/* Header */}
       <div
         onClick={e => e.stopPropagation()}
+        className="ql-head"
         style={{
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
           padding: '10px 16px', background: 'rgba(0,0,0,0.6)', flexShrink: 0,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        <div className="ql-head-left" style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
           {isGridFocused && (
             <button onClick={() => setFocusedIndex(null)} style={{ background: 'none', border: 'none', color: 'white', fontSize: '13px', cursor: 'pointer', opacity: 0.8, padding: '0 4px', display: 'flex', alignItems: 'center', gap: '4px' }}>← griglia</button>
           )}
           {hasNav && (
-            <button onClick={goPrev} style={{ background: 'none', border: 'none', color: 'white', fontSize: '18px', cursor: 'pointer', opacity: curIdx === 0 ? 0.3 : 0.8, padding: '0 4px' }}>←</button>
+            <button className="ql-head-arrow" onClick={goPrev} style={{ background: 'none', border: 'none', color: 'white', fontSize: '18px', cursor: 'pointer', opacity: curIdx === 0 ? 0.3 : 0.8, padding: '0 4px' }}>←</button>
           )}
-          <span style={{ color: 'white', fontSize: '13px', fontWeight: 500 }}>
+          {/* nome su una riga: se è lungo si scorre col dito (mobile) */}
+          <span className="ql-head-name" style={{ color: 'white', fontSize: '13px', fontWeight: 500 }}>
             {activeFile?.name}
-            {hasNav && <span style={{ color: 'rgba(255,255,255,0.4)', marginLeft: '8px' }}>{curIdx + 1} / {totalCount}</span>}
           </span>
+          {hasNav && <span className="ql-head-count" style={{ color: 'rgba(255,255,255,0.4)', fontSize: '13px', flexShrink: 0, whiteSpace: 'nowrap' }}>{curIdx + 1} / {totalCount}</span>}
           {hasNav && (
-            <button onClick={goNext} style={{ background: 'none', border: 'none', color: 'white', fontSize: '18px', cursor: 'pointer', opacity: curIdx === totalCount - 1 ? 0.3 : 0.8, padding: '0 4px' }}>→</button>
+            <button className="ql-head-arrow" onClick={goNext} style={{ background: 'none', border: 'none', color: 'white', fontSize: '18px', cursor: 'pointer', opacity: curIdx === totalCount - 1 ? 0.3 : 0.8, padding: '0 4px' }}>→</button>
           )}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <span style={{ color: 'rgba(255,255,255,0.4)', fontSize: '11px' }}>ESC per chiudere{hasNav ? ' · ← → naviga' : ''}{activeFile && !isVideo(activeFile) ? ' · ↑↓ zoom' : ''}</span>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'white', fontSize: '20px', cursor: 'pointer', lineHeight: 1, padding: '0 4px' }}>✕</button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexShrink: 0, marginLeft: 12 }}>
+          <span className="ql-head-hint" style={{ color: 'rgba(255,255,255,0.4)', fontSize: '11px' }}>ESC per chiudere{hasNav ? ' · ← → naviga' : ''}{activeFile && !isVideo(activeFile) ? ' · ↑↓ zoom' : ''}</span>
+          <button className="ql-head-close" onClick={onClose} style={{ background: 'none', border: 'none', color: 'white', fontSize: '20px', cursor: 'pointer', lineHeight: 1, padding: '0 4px' }}>✕</button>
         </div>
       </div>
 
@@ -592,10 +624,17 @@ export default function QuickLookModal({ files, auth, onClose, onPrev, onNext, c
         {(files.length === 1 || isGridFocused) ? (
           <div
             className={`ql-img-wrap${isBig ? ' big' : ''}`}
-            onTouchStart={onSwipeStart}
-            onTouchMove={onSwipeMove}
-            onTouchEnd={onSwipeEnd}
-            onTouchCancel={() => { swipeRef.current = null }}
+            // fase di cattura: la libreria dello zoom blocca la propagazione dei touch sulla foto
+            onTouchStartCapture={onSwipeStart}
+            onTouchMoveCapture={onSwipeMove}
+            onTouchEndCapture={onSwipeEnd}
+            onTouchCancelCapture={() => { swipeRef.current = null; setSwipeDrag(null) }}
+            style={{
+              transform: swipeDrag
+                ? `translate(${swipeDrag.dx}px, ${swipeDrag.dy}px) scale(${swipeDrag.axis === 'y' ? 1 - Math.min(swipeDrag.dy, 400) / 2000 : 1})`
+                : slide ? `translateX(${slide.x}px)` : 'none',
+              transition: swipeDrag || (slide && !slide.anim) ? 'none' : slide ? 'transform 0.17s ease-in' : 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)',
+            }}
           >
             <FilePreview file={activeFile} token={token} loop={videoLoop} onLoopChange={setVideoLoop} big={isBig} swipeGateRef={swipeGateRef} />
             {(hasActions || activeIsZoomable) && (

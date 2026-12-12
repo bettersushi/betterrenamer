@@ -253,6 +253,17 @@ export default function GalleryPage({ auth, onTokenRefresh }) {
   const stageRef = useRef(null)
   const gestureRef = useRef(null)
   const [drag, setDrag] = useState(null) // { dx, dy, axis }
+  const [slide, setSlide] = useState(null) // carosello: { x, anim }
+  const slideTo = (dir) => {
+    const W = window.innerWidth
+    setSlide({ x: -dir * W, anim: true })
+    setTimeout(() => {
+      setLightbox(i => Math.max(0, Math.min(allFiles.length - 1, i + dir)))
+      setSlide({ x: dir * W, anim: false })
+      requestAnimationFrame(() => requestAnimationFrame(() => setSlide({ x: 0, anim: true })))
+      setTimeout(() => setSlide(null), 260)
+    }, 170)
+  }
   const onLbTouchStart = (e) => {
     if (e.touches.length !== 1) { gestureRef.current = null; setDrag(null); return }
     const t = e.touches[0]
@@ -260,8 +271,8 @@ export default function GalleryPage({ auth, onTokenRefresh }) {
     const scrollable = st && st.scrollWidth > st.clientWidth + 2
     gestureRef.current = {
       x: t.clientX, y: t.clientY, time: Date.now(), axis: null,
-      canPrev: !scrollable || st.scrollLeft <= 1,
-      canNext: !scrollable || st.scrollLeft + st.clientWidth >= st.scrollWidth - 1,
+      canPrev: lightbox > 0 && (!scrollable || st.scrollLeft <= 1),
+      canNext: lightbox < allFiles.length - 1 && (!scrollable || st.scrollLeft + st.clientWidth >= st.scrollWidth - 1),
       canClose: !st || st.scrollHeight <= st.clientHeight + 2 || st.scrollTop <= 1,
     }
   }
@@ -286,8 +297,7 @@ export default function GalleryPage({ auth, onTokenRefresh }) {
     if (d.axis === 'x') {
       const passed = Math.abs(d.dx) > 70 || (fast && Math.abs(d.dx) > 35)
       if (!passed) return
-      if (d.dx < 0) setLightbox(i => Math.min(allFiles.length - 1, i + 1))
-      else setLightbox(i => Math.max(0, i - 1))
+      slideTo(d.dx < 0 ? 1 : -1)
     } else if (d.axis === 'y' && (d.dy > 110 || (fast && d.dy > 50))) {
       closeLightbox()
     }
@@ -346,8 +356,10 @@ export default function GalleryPage({ auth, onTokenRefresh }) {
             className="gallery-lb-stage"
             onClick={e => e.stopPropagation()}
             style={{
-              transform: drag ? `translate(${drag.dx}px, ${drag.dy}px) scale(${drag.axis === 'y' ? 1 - Math.min(drag.dy, 400) / 2000 : 1})` : 'none',
-              transition: drag ? 'none' : 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)',
+              transform: drag
+                ? `translate(${drag.dx}px, ${drag.dy}px) scale(${drag.axis === 'y' ? 1 - Math.min(drag.dy, 400) / 2000 : 1})`
+                : slide ? `translateX(${slide.x}px)` : 'none',
+              transition: drag || (slide && !slide.anim) ? 'none' : slide ? 'transform 0.17s ease-in' : 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)',
             }}
           >
             {srcs[lbFile.id] && srcs[lbFile.id] !== 'error'
