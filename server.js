@@ -43,7 +43,7 @@ api.all('/exchange-token', wrap(exchangeToken))
 api.all('/proxy-image', wrap(proxyImage))
 api.all('/proxy-video', wrap(proxyVideo))
 api.all('/refresh-token', wrap(refreshToken))
-// Google Lens: link pubblico temporaneo (5 min, solo in memoria) a una foto di Drive
+// Google Lens: link pubblico temporaneo (16 s, solo in memoria) a una foto di Drive
 api.post('/lens-link', wrap(lensLink))
 api.get('/lens-img/:token', lensImage)
 api.use((req, res) => res.status(404).json({ error: 'Not found' }))

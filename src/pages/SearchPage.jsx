@@ -1104,7 +1104,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
     clearTimeout(hintTimer.current)
     hintTimer.current = setTimeout(() => setShortcutHint(null), 2600)
   }, [])
-  // Ricerca inversa con Google Lens: il server crea un link pubblico temporaneo (5 min)
+  // Ricerca inversa con Google Lens: il server crea un link pubblico temporaneo (16 s)
   // alla foto e Lens si apre in una finestrella sopra BR. La finestra si apre SUBITO
   // (al click), altrimenti il browser la blocca come popup.
   const openLens = useCallback(async (photo) => {

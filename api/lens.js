@@ -1,10 +1,10 @@
 // Ricerca inversa con Google Lens partendo da una foto di Drive (solo server Node/VPS).
 // Lens vuole un URL pubblico, le foto di Drive sono private: il server scarica una
-// versione ridotta (max 1600px) e la tiene IN MEMORIA per pochi minuti dietro un link
+// versione ridotta (max 1600px) e la tiene IN MEMORIA per 16 secondi dietro un link
 // casuale e non indovinabile. Poi scade e sparisce. Niente su disco.
 import { randomBytes } from 'node:crypto'
 
-const TTL_MS = 5 * 60 * 1000
+const TTL_MS = 16 * 1000 // giusto il tempo che Lens scarichi la foto
 const MAX_ITEMS = 30
 const MAX_BYTES = 10 * 1024 * 1024
 const store = new Map() // token -> { buf, type, expires }
@@ -58,7 +58,7 @@ export function lensImage(req, res) {
   const item = store.get(token)
   if (!item) return res.status(404).end('Scaduto')
   res.setHeader('Content-Type', item.type)
-  res.setHeader('Cache-Control', 'private, max-age=60')
+  res.setHeader('Cache-Control', 'no-store')
   res.setHeader('X-Robots-Tag', 'noindex')
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin')
   res.end(item.buf)
