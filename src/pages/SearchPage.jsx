@@ -2180,6 +2180,13 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                 ref={subfolderRef}
                 className={thumbSize === 'list' ? 'subfolder-list' : 'subfolder-grid'}
                 style={{ maxHeight: subfolderMax != null ? subfolderMax : '33vh', overflowY: 'auto', flexShrink: 0 }}
+                onContextMenu={e => {
+                  // tasto destro sullo spazio vuoto (non su una cartella) → "Nuova cartella qui"
+                  if (e.target.closest('[role="button"]')) return
+                  e.preventDefault()
+                  setFolderTooltip(null)
+                  setGridContextMenu({ x: e.clientX, y: e.clientY })
+                }}
                 variants={staggerContainerFast}
                 initial="hidden"
                 animate="visible"
