@@ -1207,7 +1207,10 @@
 .mobile-drawer-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.45);
+  /* velo nel colore di sfondo della variante scelta (blu/rosso/verde, chiaro/scuro) */
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
   z-index: 900;
   opacity: 0;
   pointer-events: none;
