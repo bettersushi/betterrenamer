@@ -51,3 +51,35 @@
   background: rgba(240, 96, 96, 0.12);
   border: 1px solid rgba(240, 96, 96, 0.3);
 }
+
+/* Mobile: misure da telefono, non da desktop rimpicciolito */
+@media (max-width: 600px) {
+  .login-container {
+    gap: 44px;
+    padding: max(24px, env(safe-area-inset-top)) 28px max(24px, env(safe-area-inset-bottom));
+  }
+  .login-logos {
+    gap: 36px;
+  }
+  .login-logo {
+    height: 84px;
+  }
+  .btn-google {
+    width: 100%;
+    max-width: 380px;
+    min-height: 60px;
+    padding: 18px 24px;
+    font-size: 19px;
+    border-radius: 14px;
+  }
+  .btn-google:hover {
+    transform: none;
+  }
+  .btn-google:active {
+    background: #3367d6;
+    transform: scale(0.98);
+  }
+  .login-version {
+    font-size: 13px;
+  }
+}
