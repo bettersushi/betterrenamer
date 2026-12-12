@@ -124,7 +124,7 @@ const ZOOM_STEP = 25
 const ZOOM_MIN = 25
 const ZOOM_MAX = 400
 
-function FilePreview({ file, token, loop = false, onLoopChange, big = false }) {
+function FilePreview({ file, token, loop = false, onLoopChange, big = false, swipeGateRef }) {
   const [ready, setReady] = useState(false)
   const [realAspectRatio, setRealAspectRatio] = useState(null)
   // Loop video: preferenza ricordata; a fine riproduzione compare il tasto "Riproduci in loop"
@@ -173,11 +173,11 @@ function FilePreview({ file, token, loop = false, onLoopChange, big = false }) {
   }
 
   const zoomIn = () => {
-    const cur = transformRef.current?.instance?.transformState?.scale ?? 1
+    const cur = (transformRef.current?.state || transformRef.current?.instance?.transformState)?.scale ?? 1
     applyScale(cur + ZOOM_STEP / 100, 'manual')
   }
   const zoomOut = () => {
-    const cur = transformRef.current?.instance?.transformState?.scale ?? 1
+    const cur = (transformRef.current?.state || transformRef.current?.instance?.transformState)?.scale ?? 1
     applyScale(cur - ZOOM_STEP / 100, 'manual')
   }
   const resetZoom = () => applyScale(computeFitScale(), 'contain')
@@ -188,6 +188,28 @@ function FilePreview({ file, token, loop = false, onLoopChange, big = false }) {
   const toggleFitWidth = () => {
     if (fitMode === 'width') { resetZoom(); return }
     applyScale(computeWidthScale(), 'width')
+  }
+
+  // Swipe tra i file (gestito da QuickLookModal): consentito se la foto non è ingrandita,
+  // oppure se è ingrandita ma già al bordo nella direzione dello swipe (come Foto su iPhone).
+  // Sui video non parte dalla barra dei controlli in basso.
+  if (swipeGateRef) {
+    swipeGateRef.current = (clientY) => {
+      if (isVideo(file)) {
+        const v = videoElRef.current?.getBoundingClientRect()
+        if (v && clientY > v.bottom - 70) return { prev: false, next: false }
+        return { prev: true, next: true }
+      }
+      const st = (transformRef.current?.state || transformRef.current?.instance?.transformState)
+      const c = containerRef.current
+      if (!st || !c || !naturalSize) return { prev: true, next: true }
+      if (st.scale <= computeFitScale() * 1.02) return { prev: true, next: true }
+      const contentW = naturalSize.w * st.scale
+      return {
+        prev: st.positionX >= -2,                          // già al bordo sinistro → swipe a destra = precedente
+        next: st.positionX + contentW <= c.clientWidth + 2, // già al bordo destro → swipe a sinistra = successiva
+      }
+    }
   }
 
   const handleImgLoad = (e) => {
@@ -469,6 +491,30 @@ export default function QuickLookModal({ files, auth, onClose, onPrev, onNext, c
   const goPrev = isGridFocused ? () => setFocusedIndex(i => Math.max(0, i - 1)) : onPrev
   const goNext = isGridFocused ? () => setFocusedIndex(i => Math.min(files.length - 1, i + 1)) : onNext
 
+  // Swipe orizzontale con un dito: sinistra = successivo, destra = precedente
+  const swipeGateRef = useRef(null)
+  const swipeRef = useRef(null)
+  const onSwipeStart = (e) => {
+    if (!hasNav || e.touches.length !== 1) { swipeRef.current = null; return }
+    const t = e.touches[0]
+    const gate = swipeGateRef.current ? swipeGateRef.current(t.clientY) : { prev: true, next: true }
+    swipeRef.current = { x: t.clientX, y: t.clientY, time: Date.now(), gate, multi: false }
+  }
+  const onSwipeMove = (e) => {
+    if (swipeRef.current && e.touches.length > 1) swipeRef.current.multi = true // pinch: niente swipe
+  }
+  const onSwipeEnd = (e) => {
+    const sw = swipeRef.current
+    swipeRef.current = null
+    if (!sw || sw.multi || e.touches.length > 0) return
+    const t = e.changedTouches[0]
+    const dx = t.clientX - sw.x
+    const dy = t.clientY - sw.y
+    if (Date.now() - sw.time > 700 || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return
+    if (dx < 0 && sw.gate.next) goNext()
+    else if (dx > 0 && sw.gate.prev) goPrev()
+  }
+
   useEffect(() => { setFocusedIndex(null) }, [files])
 
   const activeIsZoomable = !!activeFile && (isVideo(activeFile) || isGif(activeFile))
@@ -544,8 +590,14 @@ export default function QuickLookModal({ files, auth, onClose, onPrev, onNext, c
         style={{ flex: 1, overflow: 'auto', padding: '16px', display: 'flex', alignItems: (files.length > 1 && !isGridFocused) ? 'flex-start' : 'center', justifyContent: 'center' }}
       >
         {(files.length === 1 || isGridFocused) ? (
-          <div className={`ql-img-wrap${isBig ? ' big' : ''}`}>
-            <FilePreview file={activeFile} token={token} loop={videoLoop} onLoopChange={setVideoLoop} big={isBig} />
+          <div
+            className={`ql-img-wrap${isBig ? ' big' : ''}`}
+            onTouchStart={onSwipeStart}
+            onTouchMove={onSwipeMove}
+            onTouchEnd={onSwipeEnd}
+            onTouchCancel={() => { swipeRef.current = null }}
+          >
+            <FilePreview file={activeFile} token={token} loop={videoLoop} onLoopChange={setVideoLoop} big={isBig} swipeGateRef={swipeGateRef} />
             {(hasActions || activeIsZoomable) && (
               <div className="ql-actions" onClick={e => e.stopPropagation()}>
                 {activeIsZoomable && (
