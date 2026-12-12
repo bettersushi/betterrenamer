@@ -5,16 +5,22 @@ import './FolderPreviewModal.css'
 
 // Anteprime del contenuto di una cartella, al centro dello schermo su 3 colonne.
 // Aperto dal tasto "occhio" delle cartelle (sostituisce il tooltip in hover su touch).
-const LIMIT = 60
+// Nessun limite: l'elenco dei file arriva tutto (solo metadati), le miniature si
+// mostrano a blocchi di BATCH man mano che si scorre.
+const BATCH = 12
 
 export default function FolderPreviewModal({ folder, accessToken, onClose, onOpenFolder }) {
   const [items, setItems] = useState(null)
   const [error, setError] = useState(false)
   const [viewer, setViewer] = useState(null) // elemento aperto a tutto schermo
+  const [shown, setShown] = useState(BATCH)
+  const bodyRef = useRef(null)
+  const sentinelRef = useRef(null)
 
   useEffect(() => {
     let cancelled = false
-    fetchFolderTooltipItems(accessToken, folder.id, LIMIT)
+    setShown(BATCH)
+    fetchFolderTooltipItems(accessToken, folder.id, Infinity)
       .then(r => { if (!cancelled) setItems(r) })
       .catch(() => { if (!cancelled) setError(true) })
     return () => { cancelled = true }
@@ -30,6 +36,18 @@ export default function FolderPreviewModal({ folder, accessToken, onClose, onOpe
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose, viewer])
 
+  // Caricamento progressivo: quando il fondo della griglia si avvicina, altri BATCH elementi
+  const hasMore = !!items && shown < items.length
+  useEffect(() => {
+    const el = sentinelRef.current
+    if (!hasMore || !el) return
+    const io = new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting)) setShown(n => n + BATCH)
+    }, { root: bodyRef.current, rootMargin: '0px 0px 400px 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [hasMore, shown])
+
   const sharp = url => url ? url.replace(/=s\d+$/, '=s400') : url
 
   return (
@@ -40,7 +58,7 @@ export default function FolderPreviewModal({ folder, accessToken, onClose, onOpe
           <div className="fpm-title">
             <span className="fpm-name">{folder.name}</span>
             <span className="fpm-count">
-              {items === null && !error ? 'Caricamento…' : error ? 'Impossibile caricare le anteprime' : `${items.length}${items.length === LIMIT ? '+' : ''} file`}
+              {items === null && !error ? 'Caricamento…' : error ? 'Impossibile caricare le anteprime' : `${items.length} file`}
             </span>
           </div>
           <button className="fpm-open" onClick={() => { onClose(); onOpenFolder(folder) }}>Apri cartella</button>
@@ -48,14 +66,14 @@ export default function FolderPreviewModal({ folder, accessToken, onClose, onOpe
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
         </div>
-        <div className="fpm-body">
+        <div className="fpm-body" ref={bodyRef}>
           {items === null && !error && (
             <div className="fpm-grid">{Array.from({ length: 9 }, (_, i) => <div key={i} className="fpm-cell skeleton" />)}</div>
           )}
           {items && items.length === 0 && <div className="fpm-empty">Nessun file in questa cartella</div>}
           {items && items.length > 0 && (
             <div className="fpm-grid">
-              {items.map(it => (
+              {items.slice(0, shown).map(it => (
                 <div key={it.id || it.name} className={`fpm-cell${canView(it) ? ' clickable' : ''}`} title={it.name} onClick={() => { if (canView(it)) setViewer(it) }}>
                   {it.thumb
                     ? <img src={sharp(it.thumb)} alt="" loading="lazy" referrerPolicy="no-referrer" />
@@ -67,6 +85,9 @@ export default function FolderPreviewModal({ folder, accessToken, onClose, onOpe
                   )}
                   <span className="fpm-cell-name">{it.name}</span>
                 </div>
+              ))}
+              {hasMore && Array.from({ length: Math.min(3, items.length - shown) }, (_, i) => (
+                <div key={`more-${i}`} ref={i === 0 ? sentinelRef : undefined} className="fpm-cell skeleton" />
               ))}
             </div>
           )}
