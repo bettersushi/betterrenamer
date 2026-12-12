@@ -1621,23 +1621,36 @@
   -webkit-tap-highlight-color: transparent;
 }
 .subfolder-split-grip {
+  /* impugnatura: due linee smussate sovrapposte, a cavallo del bordo */
+  --grip-color: var(--border);
   position: absolute;
   left: 50%;
-  top: -3px;
+  top: -4px;
   width: 44px;
-  height: 6px;
+  height: 7px;
   margin-left: -22px;
-  border-radius: 999px;
-  background: var(--border);
-  transition: background 0.12s, width 0.12s, margin-left 0.12s;
+  transition: width 0.12s, margin-left 0.12s;
   pointer-events: none;
 }
+.subfolder-split-grip::before,
+.subfolder-split-grip::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--grip-color);
+  transition: background 0.12s;
+}
+.subfolder-split-grip::before { top: 0; }
+.subfolder-split-grip::after { bottom: 0; }
 [data-theme="dark"] .subfolder-split-grip {
-  background: var(--primary); /* in scuro: colore d'accento, come un pulsante attivo */
+  --grip-color: var(--primary); /* in scuro: colore d'accento, come un pulsante attivo */
 }
 .subfolder-split:hover .subfolder-split-grip,
 .subfolder-split:active .subfolder-split-grip {
-  background: var(--primary);
+  --grip-color: var(--primary);
   width: 56px;
   margin-left: -28px;
 }
