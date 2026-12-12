@@ -2000,3 +2000,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Nome cartella un filo più deciso (Sora 500); il prefisso resta 400 */
+.subfolder-grid-item > span:not(.subfolder-name-split),
+.subfolder-name-main { font-weight: 500; }
+.subfolder-name-prefix { font-weight: 400; }
