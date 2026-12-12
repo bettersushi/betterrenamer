@@ -2061,3 +2061,17 @@
   letter-spacing: -0.2px;
   opacity: 0.55;
 }
+
+/* Cartelle con tanti elementi: le card fuori schermo restano nel DOM (selezione,
+   Shift+click, drag continuano a funzionare) ma il browser salta layout e disegno
+   finché non si avvicinano alla vista. */
+.thumb-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto var(--thumb-size, 120px);
+}
+.list-row,
+.list-row-folder {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 44px;
+}
+.list-row-folder { contain-intrinsic-size: auto 52px; }
