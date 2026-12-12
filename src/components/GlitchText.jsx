@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import NameTag from './NameTag'
 
 // Easter egg della sidebar: un nome cartella compare "sbagliato" nel font monospace del
 // percorso MS-DOS, con lettere casuali che si sistemano da sinistra a destra in 0,6–1,8 s,
@@ -54,7 +55,7 @@ export default function GlitchText({ text, active }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  if (!state) return text
+  if (!state) return <NameTag text={text} />
   return (
     <>
       {chars.slice(0, state.done).join('')}

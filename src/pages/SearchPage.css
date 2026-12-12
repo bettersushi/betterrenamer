@@ -2052,3 +2052,12 @@
   background: color-mix(in srgb, var(--select, var(--primary)) 14%, transparent);
   border-radius: 4px;
 }
+
+/* Parte finale tra parentesi nei nomi delle cartelle: monospace, più piccola e tenue */
+.name-tag {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, 'Courier New', monospace;
+  font-size: 0.86em;
+  font-weight: 400;
+  letter-spacing: -0.2px;
+  opacity: 0.55;
+}

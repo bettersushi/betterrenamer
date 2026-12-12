@@ -30,6 +30,7 @@ import logoSearchIcon from '../assets/logo-bs.svg'
 import BetterRenamerModal from '../components/BetterRenamerModal'
 import GlitchText, { pickGlitchIds } from '../components/GlitchText'
 import BulkFolderRenameModal from '../components/BulkFolderRenameModal'
+import NameTag from '../components/NameTag'
 import CbDot from '../components/CbDot'
 import BatchOpsModal from '../components/BatchOpsModal'
 import GifConvertModal from '../components/GifConvertModal'
@@ -400,7 +401,7 @@ function TreeNode({ folder, depth, expanded, loading, children, activeId, onTogg
           {loading ? <IconSpinner /> : <IconChevronRight />}
         </button>
         <span className="tree-label" onClick={() => onSelect(folder)} title={folder.name}>
-          {folder.name}
+          <NameTag text={folder.name} />
         </span>
       </div>
       {expanded && children && children.map(c => (
@@ -2474,11 +2475,11 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                           {(() => {
                             // come nella griglia: prefisso piccolo sopra (divisione sull'ultimo " - "), nome sotto
                             const k = f.name.lastIndexOf(' - ')
-                            if (k <= 0 || k >= f.name.length - 3) return <span className="subfolder-name-main">{f.name}</span>
+                            if (k <= 0 || k >= f.name.length - 3) return <span className="subfolder-name-main"><NameTag text={f.name} /></span>
                             return (
                               <span className="subfolder-name-split">
                                 <span className="subfolder-name-prefix">{f.name.slice(0, k)}</span>
-                                <span className="subfolder-name-main">{f.name.slice(k + 3)}</span>
+                                <span className="subfolder-name-main"><NameTag text={f.name.slice(k + 3)} /></span>
                               </span>
                             )
                           })()}
@@ -2517,11 +2518,11 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                         {(() => {
                           // "Prefisso - Nome": il prefisso piccolo in alto, il nome sotto (si divide sull'ultimo " - ")
                           const k = f.name.lastIndexOf(' - ')
-                          if (k <= 0 || k >= f.name.length - 3) return <span>{f.name}</span>
+                          if (k <= 0 || k >= f.name.length - 3) return <span><NameTag text={f.name} /></span>
                           return (
                             <span className="subfolder-name-split">
                               <span className="subfolder-name-prefix">{f.name.slice(0, k)}</span>
-                              <span className="subfolder-name-main">{f.name.slice(k + 3)}</span>
+                              <span className="subfolder-name-main"><NameTag text={f.name.slice(k + 3)} /></span>
                             </span>
                           )
                         })()}
