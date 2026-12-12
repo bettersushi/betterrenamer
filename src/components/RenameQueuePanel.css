@@ -25,3 +25,102 @@
   0%   { transform: rotate(-10deg) translateY(0px); }
   100% { transform: rotate(10deg) translateY(-2px); }
 }
+
+/* ───────── Mobile: aperta 96% sopra i FAB, chiusa = pillola in basso a sinistra ───────── */
+.rq-panel.rq-mobile {
+  left: 2vw !important;
+  right: auto !important;
+  transform: none !important;
+  width: 96vw !important;
+  max-width: none !important;
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 70px) !important;
+  max-height: 62dvh !important;
+  border-radius: 16px !important;
+  transition: none !important;
+}
+.rq-panel.rq-mobile.rq-collapsed {
+  width: auto !important;
+  max-width: calc(100vw - 180px) !important; /* lascia spazio ai due FAB a destra */
+  left: max(12px, env(safe-area-inset-left)) !important;
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 6px) !important;
+  border-radius: 999px !important;
+}
+.rq-mobile .rq-header {
+  flex-wrap: wrap;
+  row-gap: 8px;
+  padding: 12px 14px !important;
+  cursor: pointer !important;
+  -webkit-tap-highlight-color: transparent;
+}
+.rq-mobile.rq-collapsed .rq-header {
+  flex-wrap: nowrap;
+  padding: 11px 16px !important;
+  min-height: 44px;
+}
+.rq-mobile .rq-header > span:not(.rq-chevron) {
+  white-space: nowrap;
+}
+.rq-mobile .rq-pill-status {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.rq-mobile .rq-chevron {
+  margin-left: auto;
+}
+.rq-mobile .rq-actions {
+  order: 10;
+  width: 100%;
+  margin-left: 0 !important;
+  flex-wrap: wrap;
+  gap: 8px !important;
+}
+.rq-mobile.rq-collapsed .rq-actions {
+  display: none !important;
+}
+.rq-mobile .rq-actions button,
+.rq-mobile .rq-job-meta button {
+  min-height: 34px;
+  font-size: 13px !important;
+  padding: 6px 12px !important;
+  border-radius: 9px !important;
+}
+.rq-mobile .queue-job {
+  padding: 12px;
+}
+.rq-mobile .rq-job-top {
+  flex-wrap: wrap;
+  row-gap: 8px;
+  gap: 8px;
+}
+.rq-mobile .rq-job-name {
+  min-width: 0;
+  flex: 1 1 60%;
+}
+.rq-mobile .rq-job-name strong {
+  font-size: 14px !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.rq-mobile .rq-job-meta {
+  margin-left: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.rq-mobile .rq-job-subs {
+  font-size: 11px !important;
+  white-space: normal !important;
+  margin-top: 6px !important;
+}
+.rq-mobile .rq-job-progress {
+  gap: 8px;
+}
+.rq-mobile .rq-job-progress-file {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

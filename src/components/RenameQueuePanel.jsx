@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useRenameQueue } from '../context/RenameQueueContext'
 import { formatETA, jobSubfolders } from '../renameQueueEngine'
+import { useIsMobile } from '../hooks/useIsMobile'
 import './RenameQueuePanel.css'
 
 const PANEL_POSITION_KEY = 'br_rename_panel_position'
@@ -71,8 +72,11 @@ export default function RenameQueuePanel() {
   const panelRef = useRef(null)
   const [dragLeft, setDragLeft] = useState(null) // px while actively dragging, else null
   const dragState = useRef(null)
+  // Mobile: niente trascinamento — aperta è larga 96% sopra i FAB, chiusa è una pillola in basso a sinistra
+  const isMobile = useIsMobile()
 
   const onHeaderDown = (e) => {
+    if (isMobile) return
     if (e.target.closest('button')) return
     const panel = panelRef.current
     if (!panel) return
@@ -127,7 +131,7 @@ export default function RenameQueuePanel() {
 
   if (!queueHasItems) return null
 
-  const positionStyle = dragLeft !== null
+  const positionStyle = isMobile ? {} : dragLeft !== null
     ? { left: dragLeft, right: 'auto', transform: 'none', transition: 'none' }
     : {
         left: position === 'right' ? 'auto' : position === 'center' ? '50%' : 20,
@@ -137,7 +141,7 @@ export default function RenameQueuePanel() {
       }
 
   return (
-    <div ref={panelRef} style={{
+    <div ref={panelRef} className={`rq-panel${isMobile ? ' rq-mobile' : ''}${collapsed ? ' rq-collapsed' : ''}`} style={{
       position: 'fixed', bottom: 20, zIndex: 6000,
       width: '36%', maxWidth: 'calc(100vw - 40px)', maxHeight: '70vh',
       display: 'flex', flexDirection: 'column',
@@ -149,10 +153,21 @@ export default function RenameQueuePanel() {
       <div
         onMouseDown={onHeaderDown}
         onTouchStart={onHeaderDown}
+        onClick={isMobile ? (() => setCollapsed(c => !c)) : undefined}
+        className="rq-header"
         style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', cursor: 'grab', flexShrink: 0, borderBottom: collapsed ? 'none' : '1px solid var(--border)' }}
       >
         <IconList />
         <strong style={{ fontSize: 13 }}>Coda</strong>
+        {isMobile && collapsed ? (
+          <span className="rq-pill-status">
+            {runningJobs.length > 0 ? <span style={{ color: '#3b82f6' }}>{runningJobs.length} in esecuzione</span>
+              : pendingJobs.length > 0 ? <span style={{ color: '#888' }}>{pendingJobs.length} in partenza</span>
+              : queuedJobs.length > 0 ? <span style={{ color: 'var(--text-muted)' }}>{queuedJobs.length} in coda</span>
+              : interruptedJobs.length > 0 ? <span style={{ color: '#f59e0b' }}>{interruptedJobs.length} interrotti</span>
+              : doneJobs.length > 0 ? <span style={{ color: '#16a34a' }}>{doneJobs.length} completati</span> : null}
+          </span>
+        ) : <>
         {queuedJobs.length > 0 && <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{queuedJobs.length} in coda</span>}
         {runningJobs.length > 0 && <span style={{ fontSize: 11, color: '#3b82f6' }}>{runningJobs.length} in esecuzione</span>}
         {pendingJobs.length > 0 && <span style={{ fontSize: 11, color: '#888' }}>{pendingJobs.length} in partenza</span>}
@@ -162,7 +177,13 @@ export default function RenameQueuePanel() {
             <IconDancer />
           </span>
         )}
-        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }} onClick={e => e.stopPropagation()}>
+        </>}
+        {isMobile && runningJobs.length > 0 && collapsed && (
+          <span style={{ color: '#3b82f6', display: 'flex', animation: 'dancer-bounce 0.6s ease-in-out infinite alternate' }}>
+            <IconDancer />
+          </span>
+        )}
+        <div className="rq-actions" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }} onClick={e => e.stopPropagation()}>
           {interruptedJobs.length > 0 && (
             <button onClick={restartAll} style={{ ...btnAvviaTutto, background: 'linear-gradient(135deg, #f59e0b 0%, #ef4444 100%)', boxShadow: '0 2px 8px rgba(239,68,68,0.3)' }}>
               <IconPlay /> Riavvia tutto
@@ -187,7 +208,7 @@ export default function RenameQueuePanel() {
             Svuota tutto
           </button>
         </div>
-        <span style={{ display: 'flex', color: 'var(--text-muted)' }}><IconChevron up={!collapsed} /></span>
+        <span className="rq-chevron" style={{ display: 'flex', color: 'var(--text-muted)' }}><IconChevron up={!collapsed} /></span>
       </div>
 
       {/* Job list — collapses downward */}
@@ -201,8 +222,8 @@ export default function RenameQueuePanel() {
 
             return (
               <div key={job.id} className="queue-job">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: job.status === 'running' ? 6 : 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div className="rq-job-top" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: job.status === 'running' ? 6 : 0 }}>
+                  <div className="rq-job-name" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span style={{ display: 'flex', color: job.status === 'interrupted' ? '#f59e0b' : '#888' }}>
                       {job.status === 'interrupted' && <IconX />}
                       {job.status === 'queued' && <IconClock />}
@@ -214,7 +235,7 @@ export default function RenameQueuePanel() {
                     <strong style={{ fontSize: 13 }}>{job.rootFolderName}</strong>
                     <span style={{ fontSize: 11, color: '#888' }}>[{job.mode}]</span>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#888' }}>
+                  <div className="rq-job-meta" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#888' }}>
                     {job.status === 'queued' && (
                       <>
                         <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{job.progress.total} file</span>
@@ -267,14 +288,14 @@ export default function RenameQueuePanel() {
                   </div>
                 </div>
                 {subs.length > 0 && (
-                  <div style={{ fontSize: 8, color: 'var(--text-muted)', opacity: 0.65, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <div className="rq-job-subs" style={{ fontSize: 8, color: 'var(--text-muted)', opacity: 0.65, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {subs.slice(0, 8).join(', ')}{subs.length > 8 ? ` +${subs.length - 8} altre` : ''}
                   </div>
                 )}
                 {job.status === 'running' && (
                   <>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#888', marginBottom: 4 }}>
-                      <span>
+                    <div className="rq-job-progress" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#888', marginBottom: 4 }}>
+                      <span className="rq-job-progress-file">
                         <strong style={{ color: '#3b82f6' }}>{job.progress.phase}</strong>{' '}
                         <span style={{ opacity: 0.7 }}>{job.progress.currentFile}</span>
                         {job.progress.currentNewName && <span style={{ opacity: 0.5 }}> → </span>}
