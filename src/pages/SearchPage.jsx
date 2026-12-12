@@ -471,6 +471,14 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   const drawerTouchX = useRef(null)
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false)
   const breadcrumbRowRef = useRef(null)
+  const [crumbFade, setCrumbFade] = useState({ left: false, right: false })
+  const updateCrumbFade = useCallback(() => {
+    const el = breadcrumbRowRef.current
+    if (!el) return
+    const left = el.scrollLeft > 2
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2
+    setCrumbFade(f => (f.left === left && f.right === right) ? f : { left, right })
+  }, [])
   useEffect(() => { if (!isMobile) { setDrawerOpen(false); setMobileSearchOpen(false) } }, [isMobile])
   useEffect(() => { if (mobileSearchOpen) mobileSearchInputRef.current?.focus() }, [mobileSearchOpen])
   const [movingFolder, setMovingFolder] = useState(null)
@@ -1387,10 +1395,15 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
     return [{ id: 'root', name: 'My Drive' }, ...chain]
   }, [activeFolderId, activeFolderName, treeChildren])
 
+  // Breadcrumb sempre già scrollato in fondo (cartella attuale visibile)
   useEffect(() => {
     const el = breadcrumbRowRef.current
-    if (el) el.scrollLeft = el.scrollWidth
-  }, [breadcrumbPath, isMobile])
+    if (!el) return
+    const toEnd = () => { el.scrollLeft = el.scrollWidth; updateCrumbFade() }
+    toEnd()
+    const raf = requestAnimationFrame(toEnd) // dopo il layout (font caricati, larghezze finali)
+    return () => cancelAnimationFrame(raf)
+  }, [breadcrumbPath, isMobile, activeFolderName, updateCrumbFade])
 
   const goToHistoryEntry = (entry) => {
     if (entry.snapshot) restoreState(entry.snapshot)
@@ -1805,7 +1818,11 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                 )}
               </div>
               {!similarTo && !globalResults && (
-                <div className="mobile-breadcrumbs" ref={breadcrumbRowRef}>
+                <div
+                  className={`mobile-breadcrumbs${crumbFade.left ? ' fade-left' : ''}${crumbFade.right ? ' fade-right' : ''}`}
+                  ref={breadcrumbRowRef}
+                  onScroll={updateCrumbFade}
+                >
                   {(breadcrumbPath || [{ id: activeFolderId, name: activeFolderName }]).map((c, i, arr) => {
                     const last = i === arr.length - 1
                     return (
