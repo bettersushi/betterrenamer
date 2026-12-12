@@ -1760,6 +1760,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                 onFolderEnter={handleFolderGridEnter}
                 onFolderMove={handleFolderGridMove}
                 onFolderLeave={handleFolderGridLeave}
+                onPreview={f => { activeFolderRef.current = null; setFolderPreview(f) }}
               />
             ))}
 
@@ -3168,7 +3169,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
 }
 
 // Recursive tree node with full tree state passed as props
-function TreeNodeFull({ folder, depth, glitch = false, enterIndex = null, siblingIds = [], treeExpanded, treeChildren, treeLoading, activeId, onToggle, onSelect, dragOverFolder, setDragOverFolder, onDropPhoto, onContextMenu, checkedTreeFolders, onToggleCheck, onFolderEnter, onFolderMove, onFolderLeave, chevronToggles = false }) {
+function TreeNodeFull({ folder, depth, glitch = false, enterIndex = null, siblingIds = [], treeExpanded, treeChildren, treeLoading, activeId, onToggle, onSelect, dragOverFolder, setDragOverFolder, onDropPhoto, onContextMenu, checkedTreeFolders, onToggleCheck, onFolderEnter, onFolderMove, onFolderLeave, onPreview, chevronToggles = false }) {
   const expanded = treeExpanded[folder.id]
   const loading = treeLoading[folder.id]
   const children = treeChildren[folder.id]
@@ -3217,9 +3218,6 @@ function TreeNodeFull({ folder, depth, glitch = false, enterIndex = null, siblin
           onDropPhoto(folder, e.dataTransfer.getData('photoId') || null, e.dataTransfer.getData('folderId') || null)
         }}
         onContextMenu={e => { e.preventDefault(); e.stopPropagation(); onContextMenu(folder, e) }}
-        onMouseEnter={onFolderEnter ? (e => onFolderEnter(e, folder)) : undefined}
-        onMouseMove={onFolderMove}
-        onMouseLeave={onFolderLeave}
       >
         {onToggleCheck && (
           <span onClick={e => e.stopPropagation()} style={{ marginRight: 4, display: 'inline-flex' }}>
@@ -3246,6 +3244,19 @@ function TreeNodeFull({ folder, depth, glitch = false, enterIndex = null, siblin
         <span className="tree-label" title={folder.name}>
           <GlitchText text={folder.name} active={glitch} />
         </span>
+        {/* anteprime solo dall'occhio a destra (hover → tooltip, click → modale), non da tutta la riga */}
+        {onPreview && (
+          <span
+            className="tree-preview-trigger"
+            title="Anteprime"
+            onClick={e => { e.stopPropagation(); onFolderLeave?.(); onPreview(folder) }}
+            onMouseEnter={onFolderEnter ? (e => onFolderEnter(e, folder)) : undefined}
+            onMouseMove={onFolderMove}
+            onMouseLeave={onFolderLeave}
+          >
+            <IconEye />
+          </span>
+        )}
       </div>
       {expanded && children && children.map((c, childIndex) => (
         <TreeNodeFull
@@ -3270,6 +3281,7 @@ function TreeNodeFull({ folder, depth, glitch = false, enterIndex = null, siblin
           onFolderEnter={onFolderEnter}
           onFolderMove={onFolderMove}
           onFolderLeave={onFolderLeave}
+          onPreview={onPreview}
           chevronToggles={chevronToggles}
         />
       ))}

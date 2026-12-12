@@ -64,6 +64,7 @@
 }
 
 .tree-node {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1926,4 +1927,30 @@
 @keyframes treeEnter {
   from { opacity: 0; transform: translateX(-6px); }
   to { opacity: 1; transform: translateX(0); }
+}
+
+/* Occhio anteprime nell'albero: a destra, compare al passaggio sulla riga */
+.tree-preview-trigger {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  opacity: 0;
+  transition: opacity 0.15s, background 0.15s;
+  cursor: pointer;
+}
+.tree-node:hover { padding-right: 32px; } /* il nome si accorcia (ellissi) invece di finire sotto l'occhio */
+.tree-node:hover .tree-preview-trigger { opacity: 0.6; }
+.tree-preview-trigger:hover {
+  opacity: 1 !important;
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+@media (hover: none) {
+  .tree-preview-trigger { display: none; }
+  .tree-node:hover { padding-right: 10px; }
 }
