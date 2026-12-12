@@ -1090,6 +1090,24 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   const handleCreateFolder = useCallback((parentId, parentName) => {
     setNewFolderDialog({ parentId, parentName })
   }, [])
+  // Scorciatoie da tastiera: Shift+F (come in Google Drive) o Alt/Option+N → Nuova cartella qui.
+  // Ctrl/Cmd+N non si può usare: il browser lo riserva a "Nuova finestra".
+  useEffect(() => {
+    const onKey = e => {
+      if (e.repeat || e.ctrlKey || e.metaKey) return
+      const isNew = (e.shiftKey && !e.altKey && e.code === 'KeyF') || (e.altKey && !e.shiftKey && e.code === 'KeyN')
+      if (!isNew) return
+      const t = e.target
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
+      // niente scorciatoia sopra un dialog/modale già aperto
+      if (document.querySelector('[role="dialog"], .brd-overlay, .fpm-overlay')) return
+      e.preventDefault()
+      handleCreateFolder(activeFolderId || 'root', activeFolderId && activeFolderId !== 'root' ? activeFolderName : 'My Drive')
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [activeFolderId, activeFolderName, handleCreateFolder])
+
   // name: stringa, oppure array di nomi (inserimento multiplo) → una cartella per nome, in ordine
   const createFolderNamed = useCallback(async ({ parentId }, name) => {
     const names = Array.isArray(name) ? name : [name]
@@ -2318,7 +2336,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                     variants={slideFadeItem}
                     type="button"
                     className="subfolder-add"
-                    title="Nuova cartella qui"
+                    title="Nuova cartella qui (Shift+F)"
                     aria-label="Nuova cartella qui"
                     onClick={() => handleCreateFolder(activeFolderId, activeFolderName)}
                   >

@@ -11,7 +11,7 @@ export default function BetterRenamerModal({ auth, onLogout, isDark, onToggleThe
   const isMobile = useIsMobile()
   return (
     <div style={overlay} onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div style={isMobile ? frameMobile : frame}>
+      <div style={isMobile ? frameMobile : frame} role="dialog" aria-label="Better Renamer">
         <DashboardPage
           auth={auth}
           onLogout={onLogout}
