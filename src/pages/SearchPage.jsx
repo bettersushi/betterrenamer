@@ -480,6 +480,17 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   const uploadInputRef = useRef(null)
   // Mobile: sidebar a scomparsa (drawer) e ricerca compatta che si espande sopra la toolbar
   const isMobile = useIsMobile()
+  // Telefono in orizzontale: header e toolbar nascosti, si aprono da due pulsanti flottanti.
+  // L'header compare sopra il contenuto e sparisce da solo dopo 6 s (comunque).
+  const [landHeader, setLandHeader] = useState(false)
+  const [landTools, setLandTools] = useState(false)
+  const landHeaderTimer = useRef(null)
+  const openLandHeader = () => {
+    setLandHeader(true)
+    clearTimeout(landHeaderTimer.current)
+    landHeaderTimer.current = setTimeout(() => setLandHeader(false), 6000)
+  }
+  useEffect(() => () => clearTimeout(landHeaderTimer.current), [])
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
   const mobileSearchInputRef = useRef(null)
@@ -1579,7 +1590,21 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   const canDragToFolders = globalResults === null && similarTo === null
 
   return (
-    <motion.div variants={staggerContainer} initial="hidden" animate="visible" className="search-page-bg">
+    <motion.div variants={staggerContainer} initial="hidden" animate="visible" className={`search-page-bg${landHeader ? ' land-header-open' : ''}${landTools ? ' land-tools-open' : ''}`}>
+      {isMobile && (
+        <>
+          <button className="land-fab land-fab-logo" onClick={openLandHeader} aria-label="Mostra intestazione" title="Intestazione">
+            <img src={logoSearchIcon} alt="" />
+          </button>
+          <button className={`land-fab land-fab-tools${landTools ? ' active' : ''}`} onClick={() => setLandTools(v => !v)} aria-label={landTools ? 'Nascondi strumenti' : 'Mostra strumenti'} title="Strumenti">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              {landTools
+                ? <polyline points="6 15 12 9 18 15" />
+                : <><line x1="4" y1="7" x2="20" y2="7"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="17" x2="14" y2="17"/></>}
+            </svg>
+          </button>
+        </>
+      )}
       {/* Header */}
       <motion.div variants={fadeItem} className="header" style={{ padding: isMobile ? '10px 12px' : '12px 24px', flexShrink: 0, marginBottom: 0, justifyContent: isMobile ? 'space-between' : 'flex-end', gap: 10 }}>
         {isMobile && (
