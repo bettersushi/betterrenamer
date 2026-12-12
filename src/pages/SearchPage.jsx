@@ -316,6 +316,10 @@ const IconDownloadBulk = () => (
     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
   </svg>
 )
+// Cartella con freccia a destra: "sposta in una nuova cartella"
+const IconMoveToNew = ({ size = 14 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><line x1="8" y1="13" x2="15" y2="13"/><polyline points="12.5 10.5 15 13 12.5 15.5"/></svg>
+)
 const IconMoveBulk = () => (
   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
     <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><line x1="12" y1="11" x2="12" y2="17"/><polyline points="9 14 12 17 15 14"/>
@@ -1173,6 +1177,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   const createFolderNamed = useCallback(async ({ parentId }, name) => {
     const names = Array.isArray(name) ? name : [name]
     let created = 0
+    const out = []
     for (const n of names) {
       let newFolder
       try {
@@ -1184,12 +1189,66 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
         )
       }
       created++
+      out.push(newFolder)
       // solo se stiamo guardando quella cartella la nuova va tra le sottocartelle visibili
       if (parentId === (activeFolderIdRef.current || 'root')) setCurrentSubfolders(sf => [...sf, newFolder])
       setTreeChildren(t => ({ ...t, [parentId]: [...(t[parentId] || []), newFolder] }))
     }
     setNewFolderDialog(null)
+    return out
   }, [auth.accessToken])
+
+  // "Sposta in nuova cartella": la selezione (foto + cartelle) se l'elemento cliccato ne fa
+  // parte, altrimenti solo quell'elemento. Il dialog crea la cartella qui e ci sposta tutto.
+  const openMoveToNewFolder = useCallback((clicked) => {
+    let photoIds = [], folders = []
+    const inSelection = clicked && (selectedIds.has(clicked.id) || checkedTreeFolders.has(clicked.id))
+    if (!clicked || inSelection) {
+      photoIds = [...selectedIds]
+      folders = [...checkedTreeFolders.values()]
+    } else if (clicked.mimeType === 'application/vnd.google-apps.folder' || clicked.isFolder) {
+      folders = [clicked]
+    } else {
+      photoIds = [clicked.id]
+    }
+    if (!photoIds.length && !folders.length) return
+    const parentId = activeFolderId || 'root'
+    setNewFolderDialog({
+      parentId,
+      parentName: parentId !== 'root' ? activeFolderName : 'My Drive',
+      moveItems: { photoIds, folders },
+    })
+  }, [selectedIds, checkedTreeFolders, activeFolderId, activeFolderName])
+
+  const allPhotosRef = useRef(allPhotos)
+  allPhotosRef.current = globalResults ? [...allPhotos, ...globalResults] : allPhotos // anche i risultati della ricerca
+  const moveItemsInto = useCallback(async ({ photoIds, folders }, target) => {
+    const ids = new Set(photoIds)
+    const errors = []
+    // foto: il genitore è già noto
+    const photos = allPhotosRef.current.filter(p => ids.has(p.id))
+    await Promise.all(photos.map(p => {
+      const old = p.parents?.[0]
+      if (!old || old === target.id) return null
+      return moveFile(auth.accessToken, p.id, target.id, old).catch(() => errors.push(p.name))
+    }))
+    if (ids.size) setAllPhotos(ps => ps.filter(p => !ids.has(p.id)))
+    const moved = new Set()
+    for (const f of folders) {
+      if (f.id === target.id) continue
+      try {
+        const info = await getFolderParentInfo(auth.accessToken, f.id)
+        const old = info.parents?.[0]
+        if (!old || old === target.id) continue
+        await moveFile(auth.accessToken, f.id, target.id, old)
+        moved.add(f.id)
+      } catch { errors.push(f.name) }
+    }
+    removeFoldersFromView(moved)
+    exitSelectionMode()
+    clearFolderSelection()
+    if (errors.length) showHint(`Non spostati: ${errors.join(', ')}`)
+  }, [auth.accessToken, removeFoldersFromView, exitSelectionMode, clearFolderSelection, showHint])
 
   const handleRenameFolder = useCallback(async (folder, newName) => {
     if (!newName.trim() || newName === folder.name) return
@@ -2730,6 +2789,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
             onDuplicate: handleDuplicate,
             onDownload: handleDownload,
             onMove: (photo) => setMovePhoto(photo),
+            onMoveToNew: (photo) => openMoveToNewFolder(photo),
             onDelete: handleDelete,
             onFolderJump: handleFolderJump,
             onVideoToGif: (photo) => setGifConvertSource({ files: [photo] }),
@@ -2751,6 +2811,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
             onNewSubfolder: (f) => handleCreateFolder(f.id, f.name),
             onRename: (f) => setRenameFolder(f),
             onMove: (f) => setMovingFolder(f),
+            onMoveToNew: (f) => openMoveToNewFolder({ ...f, isFolder: true }),
             onBetterRenamer: (f) => openBetterRenamerForFolder(f),
             onVideoToGif: (f) => setGifConvertSource({ folder: { id: f.id, name: f.name } }),
             onVideoThumbs: (f) => enqueueVideoThumbs({ folder: { id: f.id, name: f.name } }),
@@ -2914,6 +2975,9 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                   <IconCrop /><span className="bulk-label">Crop multiplo</span>
                 </button>
               )}
+              <button className="bulk-btn" onClick={() => openMoveToNewFolder(null)} title="Sposta in una nuova cartella">
+                <IconMoveToNew /><span className="bulk-label">Nuova cartella</span>
+              </button>
               {results.some(p => selectedIds.has(p.id) && isMp4(p)) && (
                 <button className="bulk-btn" onClick={() => setGifConvertSource({ files: results.filter(p => selectedIds.has(p.id) && isMp4(p)) })} title="Converti gli MP4 selezionati in GIF">
                   <IconGifBulk /><span className="bulk-label">Converti in GIF</span>
@@ -2980,6 +3044,9 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                 )}
                 <button className="bulk-btn" onClick={() => setBulkFolderMoveActive(true)} title="Sposta in...">
                   <IconMoveBulk /><span className="bulk-label">Sposta in...</span>
+                </button>
+                <button className="bulk-btn" onClick={() => openMoveToNewFolder(null)} title="Sposta in una nuova cartella">
+                  <IconMoveToNew /><span className="bulk-label">Nuova cartella</span>
                 </button>
                 {!mixed && (
                   <button className="bulk-btn" onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setFolderColorPop(p => p ? null : { x: r.left, y: r.top }) }} title="Colore cartella">
@@ -3048,12 +3115,21 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
       {newFolderDialog && (
         <BrDialog
           title="Nuova cartella"
-          message={<>Verrà creata in <strong style={{ color: 'var(--text-primary)' }}>{newFolderDialog.parentName || 'My Drive'}</strong></>}
+          message={newFolderDialog.moveItems
+            ? (() => { const n = newFolderDialog.moveItems.photoIds.length + newFolderDialog.moveItems.folders.length; return <>Verrà creata in <strong style={{ color: 'var(--text-primary)' }}>{newFolderDialog.parentName || 'My Drive'}</strong> e ci sposterò {n === 1 ? "l'elemento selezionato" : `${n} elementi`}</> })()
+            : <>Verrà creata in <strong style={{ color: 'var(--text-primary)' }}>{newFolderDialog.parentName || 'My Drive'}</strong></>}
           icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>}
-          input={{ placeholder: 'Nome della cartella', suggestion: newFolderDialog.parentId !== 'root' ? newFolderDialog.parentName : undefined, multiple: true, startMulti: !!newFolderDialog.multi }}
-          confirmLabel="Crea cartella"
+          input={newFolderDialog.moveItems
+            // sposta in nuova cartella: si scrive solo il nome, il prefisso della cartella madre è fisso
+            ? { placeholder: 'Nome della cartella', fixedPrefix: newFolderDialog.parentId !== 'root' ? `${newFolderDialog.parentName} - ` : undefined }
+            : { placeholder: 'Nome della cartella', suggestion: newFolderDialog.parentId !== 'root' ? newFolderDialog.parentName : undefined, multiple: true, startMulti: !!newFolderDialog.multi }}
+          confirmLabel={newFolderDialog.moveItems ? 'Crea e sposta' : 'Crea cartella'}
           overlayToggle="br_newfolder_veil"
-          onConfirm={name => createFolderNamed(newFolderDialog, name)}
+          onConfirm={async name => {
+            const d = newFolderDialog
+            const [created] = await createFolderNamed(d, name)
+            if (d.moveItems && created) await moveItemsInto(d.moveItems, created)
+          }}
           onCancel={() => setNewFolderDialog(null)}
         />
       )}

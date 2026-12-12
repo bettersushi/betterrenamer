@@ -10,6 +10,7 @@ import './BrDialog.css'
  *   multiple: true → pulsante accanto al campo per l'inserimento multiplo: ogni Tab (o virgola)
  *   trasforma il testo in una chip; il prefisso <suggestion> si può togliere con un click.
  *   In quel caso onConfirm riceve un ARRAY di nomi completi ("<suggestion> - <nome>").
+ *   fixedPrefix: testo fisso davanti al campo (non modificabile), aggiunto al valore confermato
  * - overlayToggle: chiave localStorage → icona in alto a destra che accende/spegne il velo
  *   scuro dietro al dialog (per vedere cosa c'è sotto); la scelta viene ricordata
  * - children: contenuto libero fra testo e pulsanti (es. il mini-gioco)
@@ -85,7 +86,7 @@ export default function BrDialog({
     setBusy(true)
     setError(null)
     try {
-      await onConfirm(!input ? undefined : multi ? multiNames().map(fullName) : value.trim())
+      await onConfirm(!input ? undefined : multi ? multiNames().map(fullName) : (input.fixedPrefix || '') + value.trim())
     } catch (e) {
       setError(e?.message || String(e))
       setBusy(false)
@@ -131,7 +132,8 @@ export default function BrDialog({
         {message && <div className="brd-message">{message}</div>}
         {input && !multi && (
           <div className="brd-input-row">
-          <div className="brd-input-wrap">
+          <div className={`brd-input-wrap${input.fixedPrefix ? ' prefixed' : ''}`}>
+          {input.fixedPrefix && <span className="brd-fixed-prefix">{input.fixedPrefix.trim()}</span>}
           <input
             ref={inputRef}
             className="brd-input"
