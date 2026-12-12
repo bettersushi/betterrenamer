@@ -530,7 +530,7 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
         </div>
       )}
       {/* Header */}
-      <motion.div variants={fadeItem} className="header" style={{ padding: isMobile ? '10px 12px' : '12px 24px', paddingTop: isMobile ? 'max(10px, env(safe-area-inset-top))' : deskDrawer ? 20 : undefined, // nel modale: più aria sopra i pulsanti flexShrink: 0, marginBottom: 0, justifyContent: isMobile || deskDrawer ? 'space-between' : 'flex-end', gap: 10 }}>
+      <motion.div variants={fadeItem} className="header" style={{ padding: isMobile ? '10px 12px' : '12px 24px', paddingTop: isMobile ? 'max(10px, env(safe-area-inset-top))' : deskDrawer ? 20 : undefined, flexShrink: 0, marginBottom: 0, justifyContent: isMobile || deskDrawer ? 'space-between' : 'flex-end', gap: 10 }}>
         {deskDrawer && (
           <button
             className={`btn-secondary rn-desk-toggle${sideOpen ? ' active' : ''}`}
