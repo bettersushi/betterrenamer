@@ -88,7 +88,10 @@ export const listFilesRecursive = async (accessToken, rootFolderId, rootFolderNa
 }
 
 export const createFolder = async (accessToken, name, parentId) => {
-  const response = await fetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
+  // Stessi campi di listFiles: senza folderColorRgb la cartella nuova appariva diversa
+  // (icona a contorno) finché non si ricaricava la pagina
+  const fields = 'id,name,mimeType,createdTime,modifiedTime,parents,folderColorRgb,appProperties'
+  const response = await fetch(`https://www.googleapis.com/drive/v3/files?fields=${fields}`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,
