@@ -2042,3 +2042,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Rettangolo di selezione nella zona cartelle */
+.folder-rubber {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  border: 1px solid var(--select, var(--primary));
+  background: color-mix(in srgb, var(--select, var(--primary)) 14%, transparent);
+  border-radius: 4px;
+}

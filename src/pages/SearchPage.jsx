@@ -470,6 +470,10 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   // Cartelle spuntate nell'albero sidebar per Better Renamer multi-cartella (Map, non Set:
   // servono id+name, e a differenza di Dashboard qui possono stare su rami diversi dell'albero).
   const [checkedTreeFolders, setCheckedTreeFolders] = useState(new Map())
+  const checkedTreeFoldersRef = useRef(checkedTreeFolders)
+  checkedTreeFoldersRef.current = checkedTreeFolders
+  const currentSubfoldersRef = useRef(currentSubfolders)
+  currentSubfoldersRef.current = currentSubfolders
   const toggleTreeFolderCheck = useCallback((folder) => {
     setCheckedTreeFolders(prev => {
       const next = new Map(prev)
@@ -477,6 +481,56 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
       else next.set(folder.id, { id: folder.id, name: folder.name })
       return next
     })
+  }, [])
+  // Selezione a rettangolo nella zona cartelle: si parte dallo spazio vuoto (da una
+  // cartella invece parte il trascinamento per spostarla). Shift/Cmd aggiunge.
+  const [folderRubber, setFolderRubber] = useState(null) // { x, y, w, h } relativo al contenitore
+  const folderRubberRef = useRef(null)
+  const folderRubberJustEnded = useRef(false)
+  const onFolderAreaMouseDown = useCallback((e) => {
+    if (e.button !== 0) return
+    if (e.target.closest('[role="button"], button, .subfolder-split')) return
+    const box = e.currentTarget
+    const cr = box.getBoundingClientRect()
+    const start = { x: e.clientX - cr.left, y: e.clientY - cr.top + box.scrollTop }
+    const additive = e.shiftKey || e.metaKey || e.ctrlKey
+    const base = additive ? new Map(checkedTreeFoldersRef.current) : new Map()
+    const items = [...box.querySelectorAll('[data-folder-id]')]
+    folderRubberRef.current = { box, start, base, items, active: false }
+    e.preventDefault()
+    const onMove = ev => {
+      const st = folderRubberRef.current
+      if (!st) return
+      const r = st.box.getBoundingClientRect()
+      const cx = ev.clientX - r.left, cy = ev.clientY - r.top + st.box.scrollTop
+      const rect = { x: Math.min(st.start.x, cx), y: Math.min(st.start.y, cy), w: Math.abs(cx - st.start.x), h: Math.abs(cy - st.start.y) }
+      if (!st.active && rect.w < 6 && rect.h < 6) return
+      if (!st.active) { st.active = true; setSelectionMode(true) }
+      setFolderRubber(rect)
+      // rettangolo in coordinate di pagina per il confronto con le cartelle
+      const top = r.top + rect.y - st.box.scrollTop, left = r.left + rect.x
+      const next = new Map(st.base)
+      for (const el of st.items) {
+        const b = el.getBoundingClientRect()
+        if (b.right > left && b.left < left + rect.w && b.bottom > top && b.top < top + rect.h) {
+          const f = currentSubfoldersRef.current.find(x => x.id === el.dataset.folderId)
+          if (f) next.set(f.id, { id: f.id, name: f.name })
+        }
+      }
+      setCheckedTreeFolders(next)
+    }
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+      if (folderRubberRef.current?.active) {
+        folderRubberJustEnded.current = true
+        setTimeout(() => { folderRubberJustEnded.current = false }, 0)
+      }
+      folderRubberRef.current = null
+      setFolderRubber(null)
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
   }, [])
   const [gridContextMenu, setGridContextMenu] = useState(null) // { x, y }
   const [uploadQueue, setUploadQueue] = useState([]) // { id, name, progress, status: 'uploading'|'done'|'error', error }
@@ -2363,7 +2417,9 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                 key={activeFolderId}
                 ref={subfolderRef}
                 className={thumbSize === 'list' ? 'subfolder-list' : 'subfolder-grid'}
-                style={{ maxHeight: subfolderMax != null ? subfolderMax : '33vh', overflowY: 'auto', flexShrink: 0 }}
+                style={{ maxHeight: subfolderMax != null ? subfolderMax : '33vh', overflowY: 'auto', flexShrink: 0, position: 'relative' }}
+                onMouseDown={thumbSize !== 'list' && !isMobile ? onFolderAreaMouseDown : undefined}
+                onClickCapture={e => { if (folderRubberJustEnded.current) { e.stopPropagation(); e.preventDefault() } }}
                 onContextMenu={e => {
                   // tasto destro sullo spazio vuoto (non su una cartella) → "Nuova cartella qui"
                   if (e.target.closest('[role="button"]')) return
@@ -2380,6 +2436,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                     key={f.id}
                     variants={slideFadeItem}
                     role="button"
+                    data-folder-id={f.id}
                     tabIndex={0}
                     className={thumbSize === 'list'
                       ? `list-row list-row-folder${dragOverFolder === f.id ? ' drop-target' : ''}${checkedTreeFolders.has(f.id) ? ' selected' : ''}`
@@ -2496,6 +2553,12 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                     )}
                   </motion.div>
                 ))}
+                {folderRubber && (
+                  <div
+                    className="folder-rubber"
+                    style={{ left: folderRubber.x, top: folderRubber.y, width: folderRubber.w, height: folderRubber.h }}
+                  />
+                )}
                 {thumbSize !== 'list' && (
                   <motion.button
                     variants={slideFadeItem}
