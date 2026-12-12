@@ -1109,7 +1109,8 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   // (al click), altrimenti il browser la blocca come popup.
   const openLens = useCallback(async (photo) => {
     const w = window.open('', 'br-lens', 'popup,width=1100,height=820')
-    if (w) w.document.write('<title>Google Lens</title><body style="font:14px system-ui;color:#888;display:grid;place-items:center;height:100vh;margin:0">Preparo la ricerca…</body>')
+    // no-referrer: Google non vede da quale sito (br.hsdd.it) parte la ricerca
+    if (w) w.document.write('<meta name="referrer" content="no-referrer"><title>Google Lens</title><body style="font:14px system-ui;color:#888;display:grid;place-items:center;height:100vh;margin:0">Preparo la ricerca…</body>')
     try {
       const r = await fetch('/api/lens-link', {
         method: 'POST',
@@ -1119,8 +1120,8 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
       const data = await r.json().catch(() => ({}))
       if (!r.ok || !data.url) throw new Error(data.error || 'Ricerca non disponibile')
       const lensUrl = `https://lens.google.com/uploadbyurl?url=${encodeURIComponent(data.url)}`
-      if (w && !w.closed) w.location.href = lensUrl
-      else window.open(lensUrl, '_blank', 'noopener')
+      if (w && !w.closed) w.location.replace(lensUrl)
+      else window.open(lensUrl, '_blank', 'noopener,noreferrer')
     } catch (e) {
       if (w && !w.closed) w.close()
       showHint(`Google Lens: ${e.message}`)

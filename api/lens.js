@@ -24,20 +24,19 @@ export async function lensLink(req, res) {
 
   // miniatura grande di Drive (va bene anche per i video: è un fotogramma)
   const meta = await fetch(
-    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=thumbnailLink,mimeType`,
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=thumbnailLink`,
     { headers: auth }
   )
   if (!meta.ok) return res.status(meta.status).json({ error: 'File non accessibile' })
-  const { thumbnailLink, mimeType } = await meta.json()
+  const { thumbnailLink } = await meta.json()
 
   let img
   if (thumbnailLink) {
     img = await fetch(thumbnailLink.replace(/=s\d+$/, '=s1600'), { headers: auth })
     if (!img.ok) img = await fetch(thumbnailLink.replace(/=s\d+$/, '=s1600'))
   }
-  if ((!img || !img.ok) && (mimeType || '').startsWith('image/')) {
-    img = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`, { headers: auth })
-  }
+  // Solo la miniatura generata da Google: è ricodificata e non porta i metadati EXIF
+  // dell'originale (GPS, fotocamera, data). L'originale non si usa mai.
   if (!img || !img.ok) return res.status(422).json({ error: 'Nessuna immagine da cercare per questo file' })
 
   const buf = Buffer.from(await img.arrayBuffer())
@@ -45,6 +44,7 @@ export async function lensLink(req, res) {
 
   sweep()
   const token = randomBytes(18).toString('base64url')
+  // nessun nome file né id di Drive nel link: solo un token casuale
   store.set(token, { buf, type: img.headers.get('content-type') || 'image/jpeg', expires: Date.now() + TTL_MS })
 
   const origin = `${req.protocol}://${req.get('host')}`
