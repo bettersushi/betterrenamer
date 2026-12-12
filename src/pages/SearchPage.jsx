@@ -469,6 +469,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
   const mobileSearchInputRef = useRef(null)
   const drawerTouchX = useRef(null)
+  const headerSwipeX = useRef(null)
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false)
   const breadcrumbRowRef = useRef(null)
   // Percorsi chiesti a Drive quando l'albero non basta (es. dopo un ricaricamento)
@@ -1487,7 +1488,15 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
       {/* Header */}
       <motion.div variants={fadeItem} className="header" style={{ padding: isMobile ? '10px 12px' : '12px 24px', flexShrink: 0, marginBottom: 0, justifyContent: isMobile ? 'space-between' : 'flex-end', gap: 10 }}>
         {isMobile && (
-          <div className="mobile-header-left">
+          <div
+            className="mobile-header-left"
+            onTouchStart={e => { headerSwipeX.current = e.touches[0].clientX }}
+            onTouchEnd={e => {
+              // swipe verso destra su ☰ / logo / nome cartella → apre la sidebar
+              if (headerSwipeX.current != null && e.changedTouches[0].clientX - headerSwipeX.current > 40) setDrawerOpen(true)
+              headerSwipeX.current = null
+            }}
+          >
             <button className="mobile-menu-btn" onClick={() => setDrawerOpen(true)} title="Cartelle" aria-label="Apri cartelle">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
             </button>
@@ -1752,16 +1761,11 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
               <div style={{ width: 1, height: 22, background: 'var(--border)', margin: '0 6px', alignSelf: 'center' }} />
               <button
                 onClick={() => { setSelectionMode(m => !m); setSelectedIds(new Set()); setBulkDeleteConfirm(false); setRenameMode(false); setRenameDrafts({}) }}
-                className={`thumb-size-btn${selectionMode ? ' active' : ''}`}
+                className={`thumb-size-btn${selectionMode ? ' select-active' : ''}`}
                 title={selectionMode ? 'Esci dalla selezione' : 'Seleziona foto'}
               >
                 <IconCheckSquare />
               </button>
-              {selectionMode && (
-                <span style={{ fontSize: 11, color: 'var(--primary)', fontWeight: 600, marginLeft: 2, whiteSpace: 'nowrap' }}>
-                  {selectedIds.size > 0 ? `${selectedIds.size} sel.` : 'Seleziona'}
-                </span>
-              )}
               <button
                 onClick={() => { setRenameMode(m => !m); setRenameDrafts({}); setSelectionMode(false); setSelectedIds(new Set()) }}
                 className={`thumb-size-btn${renameMode ? ' active' : ''}`}
@@ -1813,7 +1817,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                 </svg>
               </button>}
               {checkedTreeFolders.size > 0 && (
-                <span style={{ fontSize: 11, color: 'var(--primary)', fontWeight: 600, marginLeft: 2, whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 4 }}>
+                <span style={{ fontSize: 11, color: 'var(--select)', fontWeight: 700, marginLeft: 2, whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 4 }}>
                   {checkedTreeFolders.size} cartell{checkedTreeFolders.size === 1 ? 'a' : 'e'} sel.
                   <button
                     onClick={() => setCheckedTreeFolders(new Map())}
@@ -2081,7 +2085,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
           ) : (
             <div
               ref={gridRef}
-              className={`${thumbSize === 'masonry' ? 'search-masonry-scroll' : 'search-grid-scroll'}${isDraggingPhotos ? ' dragging-active' : ''}`}
+              className={`${thumbSize === 'masonry' ? 'search-masonry-scroll' : 'search-grid-scroll'}${isDraggingPhotos ? ' dragging-active' : ''}${selectionMode ? ' selecting' : ''}`}
               onMouseDown={handleGridMouseDown}
               onMouseMove={handleGridMouseMove}
               onScroll={handleGridScroll}
@@ -2824,7 +2828,7 @@ function TreeNodeFull({ folder, depth, siblingIds = [], treeExpanded, treeChildr
   return (
     <div className="tree-node-wrap">
       <div
-        className={`tree-node${activeId === folder.id ? ' active' : ''}${dragOverFolder === folder.id ? ' drop-target' : ''}`}
+        className={`tree-node${activeId === folder.id ? ' active' : ''}${checkedTreeFolders?.has(folder.id) ? ' checked' : ''}${dragOverFolder === folder.id ? ' drop-target' : ''}`}
         style={{ paddingLeft: 8 + (depth - 1) * 12 }}
         onClick={() => onSelect(folder, siblingIds)}
         onDragOver={e => {
@@ -2855,6 +2859,7 @@ function TreeNodeFull({ folder, depth, siblingIds = [], treeExpanded, treeChildr
         {onToggleCheck && (
           <span onClick={e => e.stopPropagation()} style={{ marginRight: 4, display: 'inline-flex' }}>
             <CbDot
+              select
               checked={checkedTreeFolders?.has(folder.id) || false}
               onChange={() => onToggleCheck(folder)}
               title="Seleziona per Better Renamer"

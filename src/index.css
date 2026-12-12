@@ -1,4 +1,7 @@
 :root {
+  /* Giallo curcuma: colore unico di tutto ciò che è legato a una selezione */
+  --select: #e3a21a;
+  --select-ink: #2a1d00;
   --primary: #378add;
   --primary-dark: #185fa5;
   --success: #639922;

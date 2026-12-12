@@ -715,28 +715,23 @@
   margin: 20px 20px 0;
 }
 
-/* Selection mode */
-.thumb-card.selected,
-.masonry-card.selected {
-  box-shadow: inset 0 0 0 3px var(--primary);
+/* Selection mode — niente zoom: l'immagine viene velata di giallo curcuma */
+.thumb-card::after,
+.masonry-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--select) 52%, transparent);
+  box-shadow: inset 0 0 0 3px var(--select);
+  opacity: 0;
+  transition: opacity 0.14s ease;
+  z-index: 3;
 }
-
-@keyframes drag-gather {
-  0%   { transform: scale(1);    box-shadow: inset 0 0 0 3px var(--primary); }
-  100% { transform: scale(0.97); box-shadow: inset 0 0 0 3px var(--primary); }
-}
-
-.dragging-active .thumb-card.selected,
-.dragging-active .masonry-card.selected {
-  animation: drag-gather 0.28s ease-out forwards;
-}
-
-.thumb-card.selected .lazy-photo-wrap,
-.masonry-card.selected .lazy-photo-wrap {
-  transform: scale(0.98);
-  transition: transform 0.36s;
-  border-radius: 5px;
-  overflow: hidden;
+.thumb-card.selected::after,
+.masonry-card.selected::after {
+  opacity: 1;
 }
 
 .selection-check { display: none; }
@@ -794,7 +789,7 @@
 .bulk-count {
   font-size: 12px;
   font-weight: 700;
-  color: var(--primary);
+  color: var(--select);
   padding: 4px 10px 6px;
 }
 
@@ -882,8 +877,8 @@
 /* Rubber band selection */
 .rubber-band {
   position: absolute;
-  border: 1.5px solid var(--primary);
-  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  border: 1.5px solid var(--select);
+  background: color-mix(in srgb, var(--select) 16%, transparent);
   border-radius: 3px;
   pointer-events: none;
   z-index: 10;
@@ -1043,7 +1038,8 @@
 }
 
 .list-row.selected {
-  background: color-mix(in srgb, var(--primary) 11%, transparent);
+  background: color-mix(in srgb, var(--select) 22%, transparent);
+  box-shadow: inset 3px 0 0 var(--select);
 }
 
 .list-row-folder {
@@ -1577,4 +1573,30 @@
 }
 .mobile-breadcrumbs.desktop .mobile-crumb-sep {
   font-size: 12px;
+}
+
+/* Tasto "Seleziona" acceso: giallo curcuma */
+.thumb-size-btn.select-active,
+.thumb-size-btn.select-active:hover {
+  background: var(--select);
+  border-color: var(--select);
+  color: var(--select-ink);
+}
+/* Cartella spuntata nell'albero */
+.tree-node.checked {
+  background: color-mix(in srgb, var(--select) 16%, transparent);
+  color: var(--text-primary);
+}
+.tree-node.checked.active {
+  border-left-color: var(--select);
+}
+/* Barra azioni della selezione bordata di curcuma */
+.bulk-action-bar {
+  border-color: color-mix(in srgb, var(--select) 60%, var(--border)) !important;
+}
+/* In selezione nessuno zoom delle miniature (né in hover né da selezionate) */
+.selecting .thumb-card:hover img,
+.selecting .thumb-card:hover .thumb-img,
+.selecting .masonry-card:hover img {
+  transform: none;
 }

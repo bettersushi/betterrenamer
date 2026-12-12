@@ -528,7 +528,15 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
       {/* Header */}
       <motion.div variants={fadeItem} className="header" style={{ padding: isMobile ? '10px 12px' : '12px 24px', paddingTop: isMobile ? 'max(10px, env(safe-area-inset-top))' : undefined, flexShrink: 0, marginBottom: 0, justifyContent: isMobile ? 'space-between' : 'flex-end', gap: 10 }}>
         {isMobile && (
-          <div className="rn-mobile-head">
+          <div
+            className="rn-mobile-head"
+            onTouchStart={e => { sideTouchX.current = e.touches[0].clientX }}
+            onTouchEnd={e => {
+              // swipe verso destra su ☰ / titolo → apre la sidebar del Renamer
+              if (sideTouchX.current != null && e.changedTouches[0].clientX - sideTouchX.current > 40) setSideOpen(true)
+              sideTouchX.current = null
+            }}
+          >
             <button className="rn-mobile-btn" onClick={() => setSideOpen(true)} title="Cartelle" aria-label="Apri cartelle">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
             </button>
@@ -632,7 +640,7 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
               <>
                 {mode === 'legacy' && visibleFolders.length > 0 && (
                   <div className="folder-select-header" onClick={toggleAllFolders}>
-                    <CbDot refProp={selectAllRef} checked={allChecked} onChange={toggleAllFolders} />
+                    <CbDot select refProp={selectAllRef} checked={allChecked} onChange={toggleAllFolders} />
                     <span style={{ fontSize: '11px', color: 'var(--text-muted)', userSelect: 'none' }}>
                       {checkedFolders.size > 0 ? `${checkedFolders.size} selezionat${checkedFolders.size === 1 ? 'a' : 'e'}` : 'Tutte le cartelle'}
                     </span>
@@ -651,8 +659,8 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
                       className={`file-item ${isFolder ? 'folder' : ''} ${isActive ? 'folder-active' : hasActiveJob ? 'folder-has-active-job' : ''}`}
                       style={{
                         fontSize: '13px', padding: 0,
-                        background: isChecked ? 'color-mix(in srgb, var(--primary) 8%, transparent)' : isSelected ? 'color-mix(in srgb, var(--primary) 10%, transparent)' : undefined,
-                        borderLeft: isChecked ? '3px solid var(--primary)' : isSelected ? '3px solid var(--primary)' : '3px solid transparent',
+                        background: isChecked || isSelected ? 'color-mix(in srgb, var(--select) 16%, transparent)' : undefined,
+                        borderLeft: isChecked || isSelected ? '3px solid var(--select)' : '3px solid transparent',
                       }}
                       onMouseEnter={!isFolder ? (e) => handleThumbEnter(e, file) : undefined}
                       onMouseMove={!isFolder ? handleThumbMove : undefined}
@@ -660,7 +668,7 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
                     >
                       {mode === 'legacy' && isFolder && (
                         <div style={{ padding: '13px', display: 'flex', alignItems: 'center' }} onClick={e => toggleFolder(file.id, e)}>
-                          <CbDot checked={isChecked} onChange={e => toggleFolder(file.id, e)} />
+                          <CbDot select checked={isChecked} onChange={e => toggleFolder(file.id, e)} />
                         </div>
                       )}
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, padding: isFolder ? (mode === 'legacy' ? '8px 32px 8px 0' : '8px 32px 8px 10px') : '8px 10px', minWidth: 0 }}>
