@@ -31,8 +31,9 @@ export default function PhotoContextMenu({ photo, idx, x, y, onClose, actions })
   const showGif = !!actions.onVideoToGif && isMp4(photo)
   const showThumb = !!actions.onVideoThumb
   const menuH = 365 + (showGif ? 35 : 0) + (showThumb ? 35 : 0)
-  const adjustedX = x + menuW > window.innerWidth ? x - menuW : x
-  const adjustedY = y + menuH > window.innerHeight ? y - menuH : y
+  // Sempre dentro lo schermo (su telefono il menu è largo quasi quanto la viewport)
+  const adjustedX = Math.max(8, Math.min(x + menuW > window.innerWidth ? x - menuW : x, window.innerWidth - menuW - 8))
+  const adjustedY = Math.max(8, Math.min(y + menuH > window.innerHeight ? y - menuH : y, window.innerHeight - menuH - 8))
 
   const item = (Icon, label, onClick, danger = false) => (
     <button

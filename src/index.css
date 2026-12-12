@@ -150,3 +150,17 @@ input:focus, select:focus, textarea:focus {
 .text-muted {
   color: var(--text-muted);
 }
+
+/* Touch: la pressione prolungata apre il nostro menu contestuale, non quello nativo
+   di iOS/Android (Salva immagine, selezione testo…). Campi di testo esclusi. */
+@media (hover: none) {
+  .search-page-bg img,
+  .search-page-bg video,
+  .search-page-bg .tree-node,
+  .search-page-bg .subfolder-grid,
+  .search-page-bg .content-area {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}

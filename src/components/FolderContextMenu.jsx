@@ -29,8 +29,8 @@ export default function FolderContextMenu({ folder, x, y, onClose, actions }) {
 
   const menuW = 200
   const menuH = 330
-  const adjustedX = Math.min(x, window.innerWidth - menuW)
-  const adjustedY = Math.min(y, window.innerHeight - menuH)
+  const adjustedX = Math.max(8, Math.min(x, window.innerWidth - menuW - 8))
+  const adjustedY = Math.max(8, Math.min(y, window.innerHeight - menuH - 8))
 
   const item = (Icon, label, onClick, danger = false) => (
     <button
