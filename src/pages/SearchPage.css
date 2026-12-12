@@ -641,10 +641,13 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 0 68px 0 12px; /* spazio per occhio + menu */
+  padding: 0 12px; /* occhio + menu stanno sopra il nome (absolute), compaiono al passaggio */
   border-radius: 8px;
   border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--border) 30%, transparent);
+  /* Sfondo opaco (stesso aspetto di prima sul fondo pagina): lo riusano occhio e menu
+     così, quando compaiono sopra il nome, il testo non si vede sotto */
+  --chip-bg: color-mix(in srgb, var(--border) 30%, var(--bg));
+  background: var(--chip-bg);
   cursor: pointer;
   font-size: 12.5px;
   color: var(--text-secondary);
@@ -682,13 +685,13 @@
 }
 
 .subfolder-grid-item:hover {
-  background: color-mix(in srgb, var(--border) 60%, transparent);
+  --chip-bg: color-mix(in srgb, var(--border) 60%, var(--bg));
   color: var(--text-primary);
   border-color: color-mix(in srgb, var(--border) 80%, transparent);
 }
 
 .subfolder-grid-item.drop-target {
-  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  --chip-bg: color-mix(in srgb, var(--primary) 14%, var(--bg));
   border-color: var(--primary);
   color: var(--primary);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 30%, transparent), 0 4px 16px color-mix(in srgb, var(--primary) 20%, transparent);
@@ -1657,6 +1660,27 @@
   right: 34px;
   cursor: pointer;
 }
+.subfolder-grid-item .subfolder-preview-trigger,
+.subfolder-grid-item .subfolder-menu-trigger {
+  background-color: var(--chip-bg);
+  transition: opacity 0.15s, background-color 0.1s, border-color 0.15s;
+}
+.subfolder-grid-item .subfolder-preview-trigger:hover,
+.subfolder-grid-item .subfolder-menu-trigger:hover {
+  background-color: var(--chip-bg);
+  background-image: linear-gradient(color-mix(in srgb, var(--primary) 12%, transparent), color-mix(in srgb, var(--primary) 12%, transparent));
+}
+/* Sfumatura a sinistra dell'occhio: il nome sfuma invece di essere tagliato di netto */
+.subfolder-grid-item .subfolder-preview-trigger::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 100%;
+  width: 16px;
+  background: linear-gradient(to right, transparent, var(--chip-bg));
+  pointer-events: none;
+}
 .subfolder-menu-trigger {
   position: absolute;
   top: 0;
@@ -1688,11 +1712,33 @@
     opacity: 0.6;
     border-left-color: var(--border);
   }
+  /* sempre visibili → qui lo spazio per i pulsanti resta riservato */
+  .subfolder-grid-item { padding-right: 68px; }
+}
+/* Il pulsante è pieno (opacità 1) così copre il nome; "tenue" è solo l'icona */
+.subfolder-grid .subfolder-grid-item:hover .subfolder-preview-trigger,
+.subfolder-grid .subfolder-grid-item:hover .subfolder-menu-trigger {
+  opacity: 1;
+}
+.subfolder-grid-item .subfolder-preview-trigger > svg,
+.subfolder-grid-item .subfolder-menu-trigger > svg {
+  opacity: 0.6;
+  transition: opacity 0.15s;
+}
+.subfolder-grid-item .subfolder-preview-trigger:hover > svg,
+.subfolder-grid-item .subfolder-menu-trigger:hover > svg {
+  opacity: 1;
+}
+@media (hover: none) {
+  .subfolder-grid .subfolder-grid-item .subfolder-preview-trigger,
+  .subfolder-grid .subfolder-grid-item .subfolder-menu-trigger {
+    opacity: 1;
+  }
 }
 
 /* Cartelle selezionate (giallo curcuma, come le foto) */
 .subfolder-grid-item.selected {
-  background: color-mix(in srgb, var(--select) 26%, var(--surface));
+  --chip-bg: color-mix(in srgb, var(--select) 26%, var(--surface));
   border-color: var(--select);
   box-shadow: inset 0 0 0 1px var(--select);
 }
