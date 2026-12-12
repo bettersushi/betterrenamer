@@ -10,6 +10,8 @@ import './BrDialog.css'
  *   multiple: true → pulsante accanto al campo per l'inserimento multiplo: ogni Tab (o virgola)
  *   trasforma il testo in una chip; il prefisso <suggestion> si può togliere con un click.
  *   In quel caso onConfirm riceve un ARRAY di nomi completi ("<suggestion> - <nome>").
+ * - overlayToggle: chiave localStorage → icona in alto a destra che accende/spegne il velo
+ *   scuro dietro al dialog (per vedere cosa c'è sotto); la scelta viene ricordata
  * - children: contenuto libero fra testo e pulsanti (es. il mini-gioco)
  * - onConfirm può essere async: il pulsante resta in attesa e un errore lanciato viene mostrato
  */
@@ -21,12 +23,15 @@ export default function BrDialog({
   confirmLabel = 'Conferma',
   cancelLabel = 'Annulla',
   input,
+  overlayToggle,
   children,
   onConfirm,
   onCancel,
 }) {
   const [value, setValue] = useState(input?.defaultValue || '')
   const [multi, setMulti] = useState(false)
+  const [veil, setVeil] = useState(() => !overlayToggle || localStorage.getItem(overlayToggle) !== 'off')
+  const toggleVeil = () => setVeil(v => { localStorage.setItem(overlayToggle, v ? 'off' : 'on'); return !v })
   const [chips, setChips] = useState([])
   const [usePrefix, setUsePrefix] = useState(!!input?.suggestion)
   const fullName = n => (usePrefix && input?.suggestion ? `${input.suggestion} - ${n}` : n)
@@ -104,8 +109,21 @@ export default function BrDialog({
   }, [busy, onCancel])
 
   return createPortal(
-    <div className="brd-overlay" onMouseDown={e => { if (e.target === e.currentTarget && !busy) onCancel() }}>
-      <div className={`brd-panel${danger ? ' danger' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
+    <div className={`brd-overlay${veil ? '' : ' clear'}`} onMouseDown={e => { if (e.target === e.currentTarget && !busy) onCancel() }}>
+      <div className={`brd-panel${danger ? ' danger' : ''}${multi ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
+        {overlayToggle && (
+          <button
+            type="button"
+            className={`brd-veil-toggle${veil ? '' : ' off'}`}
+            onClick={toggleVeil}
+            title={veil ? 'Togli lo sfondo scuro (vedi cosa c\'è sotto)' : 'Rimetti lo sfondo scuro'}
+            aria-pressed={!veil}
+          >
+            {veil
+              ? <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              : <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>}
+          </button>
+        )}
         <div className="brd-head">
           {icon && <div className="brd-icon">{icon}</div>}
           <div className="brd-title">{title}</div>
@@ -174,7 +192,7 @@ export default function BrDialog({
               ref={inputRef}
               className="brd-multi-input"
               value={value}
-              placeholder={chips.length ? '' : 'Nome, poi Tab…'}
+              placeholder={chips.length ? '' : 'Scrivi un nome e premi Tab, poi il successivo…'}
               onChange={e => { const v = e.target.value; if (v.endsWith(',')) addChip(v); else setValue(v) }}
               onKeyDown={e => {
                 if (e.key === 'Tab' && !e.shiftKey && value.trim()) { e.preventDefault(); addChip(value) }

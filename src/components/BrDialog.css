@@ -15,7 +15,10 @@
 @keyframes brdPop { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
 
 .brd-panel {
-  width: min(420px, 100%);
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+  transition: max-width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 18px;
@@ -252,18 +255,25 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  align-content: flex-start;
   gap: 6px;
-  min-height: 46px;
+  min-height: 130px; /* area di testo più ampia: il modale si allarga e si alza */
+  animation: brdGrow 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   box-sizing: border-box;
   padding: 7px 9px;
   background: var(--bg);
   border: 1px solid var(--primary);
   border-radius: 11px;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent);
-  max-height: 160px;
+  max-height: 240px;
   overflow-y: auto;
   cursor: text;
 }
+@keyframes brdGrow { from { min-height: 46px; } to { min-height: 130px; } }
+.brd-panel.wide { max-width: 560px; }
+/* il pulsante resta in alto accanto all'area grande */
+.brd-input-row:has(.brd-multi) { align-items: flex-start; }
+.brd-input-row:has(.brd-multi) .brd-multi-toggle { height: 46px; }
 .brd-chip {
   display: inline-flex;
   align-items: center;
@@ -340,3 +350,35 @@
 .brd-multi-preview-row::before {
   content: '📁 ';
 }
+
+/* Velo scuro dietro al dialog: si può spegnere per vedere cosa c'è sotto */
+.brd-overlay { transition: background 0.2s ease, backdrop-filter 0.2s ease; }
+.brd-overlay.clear {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.brd-overlay.clear .brd-panel {
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.35), 0 0 0 1px color-mix(in srgb, var(--primary) 25%, transparent);
+}
+.brd-veil-toggle {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-muted);
+}
+.brd-veil-toggle:hover {
+  transform: none;
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--border) 60%, transparent);
+}
+.brd-veil-toggle.off { color: var(--primary); }
+.brd-panel:has(.brd-veil-toggle) .brd-head { padding-right: 34px; }
