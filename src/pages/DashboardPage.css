@@ -583,3 +583,62 @@
 .folder-preview-trigger {
   cursor: pointer; /* click → modale anteprime */
 }
+
+/* ───────── Desktop nel modale: sidebar a comparsa sopra il contenuto ───────── */
+.rn-desk-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 50%;
+  min-width: 0;
+}
+.rn-desk-toggle.active {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.rn-desk-toggle-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tool-body:has(> .rn-desk-drawer) {
+  position: relative;
+}
+.rn-desk-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+.rn-desk-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+.sidebar.rn-desk-drawer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 360px;
+  min-width: 0;
+  max-width: 85%;
+  z-index: 41;
+  background: var(--surface);
+  box-shadow: 8px 0 30px rgba(0, 0, 0, 0.22);
+  transform: translateX(-102%);
+  visibility: hidden;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.24s;
+}
+.sidebar.rn-desk-drawer.open {
+  transform: translateX(0);
+  visibility: visible;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s;
+}
+.rn-desk-drawer .rn-side-done {
+  min-height: 40px;
+  border-radius: 10px;
+  font-size: 13px;
+}

@@ -177,6 +177,8 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
   const isMobile = useIsMobile()
   const [sideOpen, setSideOpen] = useState(() => !initialFolder && !(initialFolders && initialFolders.length > 0))
   const sideTouchX = useRef(null)
+  // Desktop dentro il modale: sidebar a comparsa sopra il contenuto (chiusa se c'è già una cartella)
+  const deskDrawer = embedded && !isMobile
   const [folderPreview, setFolderPreview] = useState(null) // cartella nel modale anteprime (tasto occhio)
   useEffect(() => {
     if (!isMobile || !embedded) return
@@ -528,7 +530,22 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
         </div>
       )}
       {/* Header */}
-      <motion.div variants={fadeItem} className="header" style={{ padding: isMobile ? '10px 12px' : '12px 24px', paddingTop: isMobile ? 'max(10px, env(safe-area-inset-top))' : undefined, flexShrink: 0, marginBottom: 0, justifyContent: isMobile ? 'space-between' : 'flex-end', gap: 10 }}>
+      <motion.div variants={fadeItem} className="header" style={{ padding: isMobile ? '10px 12px' : '12px 24px', paddingTop: isMobile ? 'max(10px, env(safe-area-inset-top))' : undefined, flexShrink: 0, marginBottom: 0, justifyContent: isMobile || deskDrawer ? 'space-between' : 'flex-end', gap: 10 }}>
+        {deskDrawer && (
+          <button
+            className={`btn-secondary rn-desk-toggle${sideOpen ? ' active' : ''}`}
+            onClick={() => setSideOpen(o => !o)}
+            title={sideOpen ? 'Chiudi cartelle' : 'Apri cartelle'}
+            aria-expanded={sideOpen}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+            <span className="rn-desk-toggle-label">
+              {checkedFolders.size > 0 && folderPath[folderPath.length - 1]?.id !== 'multi'
+                ? `${checkedFolders.size} cartell${checkedFolders.size === 1 ? 'a' : 'e'} in ${folderPath[folderPath.length - 1]?.name}`
+                : folderPath[folderPath.length - 1]?.name}
+            </span>
+          </button>
+        )}
         {isMobile && (
           <div
             className="rn-mobile-head"
@@ -585,9 +602,10 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
 
         {/* Sidebar browser (mobile: drawer a scomparsa dedicato al Renamer) */}
         {isMobile && <div className={`rn-side-backdrop${sideOpen ? ' open' : ''}`} onClick={() => setSideOpen(false)} />}
+        {deskDrawer && <div className={`rn-desk-backdrop${sideOpen ? ' open' : ''}`} onClick={() => setSideOpen(false)} />}
         <motion.div
           variants={fadeItem}
-          className={`sidebar${isMobile ? ' rn-side-drawer' : ''}${isMobile && sideOpen ? ' open' : ''}`}
+          className={`sidebar${isMobile ? ' rn-side-drawer' : ''}${deskDrawer ? ' rn-desk-drawer' : ''}${(isMobile || deskDrawer) && sideOpen ? ' open' : ''}`}
           onTouchStart={isMobile ? (e => { sideTouchX.current = e.touches[0].clientX }) : undefined}
           onTouchEnd={isMobile ? (e => {
             if (sideTouchX.current != null && sideTouchX.current - e.changedTouches[0].clientX > 60) setSideOpen(false)
@@ -699,7 +717,7 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
               </>
             )}
           </div>
-          {isMobile && (
+          {(isMobile || deskDrawer) && (
             <button className="btn-primary rn-side-done" onClick={() => setSideOpen(false)}>
               Fatto · {checkedFolders.size > 0 && folderPath[folderPath.length - 1]?.id !== 'multi'
                 ? `${checkedFolders.size} cartell${checkedFolders.size === 1 ? 'a' : 'e'}`

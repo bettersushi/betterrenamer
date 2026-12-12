@@ -36,7 +36,8 @@ const overlay = {
   display: 'flex', alignItems: 'center', justifyContent: 'center',
 }
 const frame = {
-  width: '99vw', height: '99vh',
+  // la sidebar cartelle ora è a comparsa: il modale può essere più compatto
+  width: 'min(1180px, 94vw)', height: 'min(880px, 90vh)',
   background: 'var(--bg, #0b0b0c)',
   borderRadius: 12, overflow: 'hidden',
   boxShadow: '0 30px 90px rgba(0,0,0,0.5)',
