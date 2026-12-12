@@ -39,22 +39,72 @@ function askClientForToken(clientId, fresh) {
   })
 }
 
-async function driveFetch(fileId, request, clientId) {
-  const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`
-  const doFetch = t => {
-    const headers = { Authorization: `Bearer ${t}` }
-    const range = request.headers.get('range')
-    if (range) headers.Range = range
-    return fetch(url, { headers, mode: 'cors', credentials: 'omit' })
-  }
+// fetch verso Google con token; con 401 chiede un token nuovo e riprova una volta
+async function authedFetch(url, headers, clientId) {
   if (!token) token = await askClientForToken(clientId, false)
   if (!token) return new Response('Token mancante', { status: 401 })
-  let res = await doFetch(token)
+  const go = t => fetch(url, { headers: { ...headers, Authorization: `Bearer ${t}` }, mode: 'cors', credentials: 'omit' })
+  let res = await go(token)
   if (res.status === 401) {
     const fresh = await askClientForToken(clientId, true)
-    if (fresh) { token = fresh; res = await doFetch(token) }
+    if (fresh) { token = fresh; res = await go(token) }
   }
   return res
+}
+
+// Dimensione e tipo del file (servono per costruire le risposte parziali dei video)
+const metaCache = new Map()
+async function fileMeta(fileId, clientId) {
+  if (metaCache.has(fileId)) return metaCache.get(fileId)
+  const res = await authedFetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=size,mimeType&supportsAllDrives=true`, {}, clientId)
+  if (!res.ok) return null
+  const m = await res.json()
+  const meta = { size: Number(m.size), mimeType: m.mimeType }
+  if (Number.isFinite(meta.size) && meta.size > 0) {
+    metaCache.set(fileId, meta)
+    if (metaCache.size > 300) metaCache.delete(metaCache.keys().next().value)
+    return meta
+  }
+  return null
+}
+
+const CHUNK = 6 * 1024 * 1024 // pezzi da max 6 MB: il player chiede i successivi da solo
+
+async function driveFetch(fileId, request, clientId) {
+  const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`
+  const range = request.headers.get('range')
+  if (!range) return authedFetch(url, {}, clientId)
+
+  // Richiesta parziale (video): Google non espone Content-Range via CORS, quindi la risposta
+  // 206 la costruisco qui con i byte esatti richiesti e la dimensione letta dai metadati.
+  const meta = await fileMeta(fileId, clientId)
+  const m = /bytes=(\d*)-(\d*)/.exec(range)
+  if (!meta || !m) return authedFetch(url, { Range: range }, clientId)
+  const size = meta.size
+  let start, end
+  if (m[1] === '' && m[2] !== '') { // suffisso: ultimi N byte
+    start = Math.max(0, size - Number(m[2]))
+    end = size - 1
+  } else {
+    start = Number(m[1] || 0)
+    end = m[2] !== '' ? Number(m[2]) : start + CHUNK - 1
+  }
+  end = Math.min(end, start + CHUNK - 1, size - 1)
+  if (start >= size) {
+    return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } })
+  }
+  const res = await authedFetch(url, { Range: `bytes=${start}-${end}` }, clientId)
+  if (res.status === 200) return res // Google ha ignorato il range: file intero
+  if (res.status !== 206) return res
+  return new Response(res.body, {
+    status: 206,
+    headers: {
+      'Content-Type': meta.mimeType || res.headers.get('content-type') || 'application/octet-stream',
+      'Content-Range': `bytes ${start}-${end}/${size}`,
+      'Content-Length': String(end - start + 1),
+      'Accept-Ranges': 'bytes',
+    },
+  })
 }
 
 async function trimCache(cache) {
