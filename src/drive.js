@@ -1,3 +1,4 @@
+import { driveCachedUrl } from './mediaStream'
 export const searchFilesGlobal = async (accessToken, query) => {
   const allFiles = []
   let pageToken = null
@@ -315,7 +316,8 @@ export const brThumbUrl = (file, accessToken) => {
   const id = file?.appProperties?.brThumb
   if (!id || !accessToken) return null
   const v = file.appProperties.brThumbV || ''
-  return `/api/proxy-image?id=${encodeURIComponent(id)}&token=${encodeURIComponent(accessToken)}&v=${encodeURIComponent(v)}`
+  // diretta da Google via service worker (e messa in cache); ripiego: proxy Vercel
+  return driveCachedUrl(id, v, accessToken)
 }
 
 /**

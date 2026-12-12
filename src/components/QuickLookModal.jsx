@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch'
 import './QuickLookModal.css'
+import { driveMediaUrl } from '../mediaStream'
 
 function computeMasonryCols() {
   if (typeof window === 'undefined') return 3
@@ -21,11 +22,18 @@ function isVideo(file) {
 function isGif(file) {
   return file?.mimeType === 'image/gif' || getExt(file?.name || '') === 'gif'
 }
+// File originali: diretti da Google tramite service worker (ripiego: proxy Vercel)
 function imgSrc(file, token) {
-  return `/api/proxy-image?id=${file.id}&token=${encodeURIComponent(token)}`
+  return driveMediaUrl(file.id, token, 'image')
 }
 function vidSrc(file, token) {
-  return `/api/proxy-video?id=${file.id}&token=${encodeURIComponent(token)}`
+  return driveMediaUrl(file.id, token, 'video')
+}
+// Anteprima grande servita dal CDN di Google, già ridimensionata: compare subito
+function bigThumb(file, size = 2000) {
+  const t = file?.thumbnailLink
+  if (!t) return null
+  return /=s\d+/.test(t) ? t.replace(/=s\d+(-[^&]*)?$/, `=s${size}`) : t
 }
 
 const BtnIcon = ({ onClick, title, children }) => (
@@ -129,6 +137,9 @@ function FilePreview({ file, token, loop = false, onLoopChange, big = false }) {
   const containerRef = useRef(null)
   const transformRef = useRef(null)
   const thumb = file.thumbnailLink || null
+  const sharpThumb = bigThumb(file, 2000)
+  const [origFailed, setOrigFailed] = useState(false)
+  useEffect(() => { setOrigFailed(false) }, [file.id])
 
   useEffect(() => {
     setReady(false)
@@ -307,12 +318,13 @@ function FilePreview({ file, token, loop = false, onLoopChange, big = false }) {
 
   return (
     <div ref={containerRef} style={{ position: 'relative', width: '100%', height: big ? 'calc(100vh - 90px)' : 'calc(100vh - 120px)', overflow: 'hidden', borderRadius: 8 }}>
-      {/* blur placeholder */}
-      {!ready && thumb && (
+      {/* anteprima grande e nitida di Google mentre arriva l'originale */}
+      {!ready && sharpThumb && (
         <img
-          src={thumb}
+          src={sharpThumb}
           alt=""
-          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', borderRadius: 8, filter: 'blur(6px)', transform: 'scale(1.02)', zIndex: 2 }}
+          referrerPolicy="no-referrer"
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', borderRadius: 8, zIndex: 2 }}
         />
       )}
       {/* spinner over placeholder when no thumb */}
@@ -335,10 +347,10 @@ function FilePreview({ file, token, loop = false, onLoopChange, big = false }) {
       >
         <TransformComponent wrapperStyle={{ width: '100%', height: '100%' }}>
           <img
-            src={imgSrc(file, token)}
+            src={origFailed && sharpThumb ? sharpThumb : imgSrc(file, token)}
             alt={file.name}
             onLoad={handleImgLoad}
-            onError={() => setReady(true)}
+            onError={() => { if (!origFailed && sharpThumb) setOrigFailed(true); else setReady(true) }}
             draggable={false}
             style={{
               display: 'block',
@@ -423,10 +435,12 @@ function FilePreviewGrid({ file, token, onClick }) {
         />
       )}
       {!ready && !thumb && <Spinner />}
+      {/* colonne: basta l'anteprima ridimensionata di Google; le GIF restano originali per animarsi */}
       <img
         key={file.id}
-        src={imgSrc(file, token)}
+        src={!isGif(file) && bigThumb(file, 1000) ? bigThumb(file, 1000) : imgSrc(file, token)}
         alt={file.name}
+        referrerPolicy="no-referrer"
         onLoad={() => setReady(true)}
         onError={() => setReady(true)}
         style={{ width: '100%', display: ready ? 'block' : 'none', borderRadius: 8 }}

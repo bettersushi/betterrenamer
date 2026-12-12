@@ -1,3 +1,4 @@
+import { driveMediaUrl } from './mediaStream'
 import { fetchFile } from '@ffmpeg/util'
 import { getFFmpeg, withFFmpegLock, ffUid } from './ffmpegShared'
 import { downloadFileBlob } from './drive'
@@ -59,7 +60,7 @@ function frameViaVideoElement(fileId, accessToken, timeoutMs = 25000) {
       if (!v.videoWidth || !v.videoHeight) return done(new Error('Nessun fotogramma video'))
       canvasToJpeg(v, v.videoWidth, v.videoHeight).then(b => done(null, b), e => done(e))
     }
-    v.src = `/api/proxy-video?id=${encodeURIComponent(fileId)}&token=${encodeURIComponent(accessToken)}`
+    v.src = driveMediaUrl(fileId, accessToken, 'video')
   })
 }
 

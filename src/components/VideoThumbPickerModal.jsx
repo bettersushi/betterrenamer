@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { saveBrVideoThumb } from '../drive'
+import { driveMediaUrl } from '../mediaStream'
 
 const MAX_THUMB_WIDTH = 1600
 const MAX_THUMB_BYTES = 1.9 * 1024 * 1024
@@ -68,7 +69,7 @@ export default function VideoThumbPickerModal({ file, auth, onClose, onQuick, on
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
-  const videoSrc = `/api/proxy-video?id=${encodeURIComponent(file.id)}&token=${encodeURIComponent(auth.accessToken)}`
+  const videoSrc = driveMediaUrl(file.id, auth.accessToken, 'video')
 
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape' && !saving) onClose() }

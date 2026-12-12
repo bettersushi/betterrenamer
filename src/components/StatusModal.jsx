@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { mediaSwActive } from '../mediaStream'
 
 const IClose = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -160,7 +161,7 @@ export default function StatusModal({ auth, onClose }) {
           <Row label="Core" value="@ffmpeg/core 0.12.6 · single-thread" />
           <Row label="File WASM" value="~31 MB (serviti da /public/)" />
           <Row label="SharedArrayBuffer" badge={<Badge ok>Abilitato (COOP/COEP)</Badge>} />
-          <Row label="Video proxy" value="Vercel function /api/proxy-video" />
+          <Row label="Video" value={mediaSwActive() ? 'Diretti da Google (service worker)' : 'Proxy Vercel /api/proxy-video'} badge={<Badge ok={mediaSwActive()}>{mediaSwActive() ? 'Diretto' : 'Proxy'}</Badge>} />
           <Row label="Formati export" value="MP4 H.264 · 480p / 720p / 1080p" />
         </Section>
 
@@ -168,7 +169,7 @@ export default function StatusModal({ auth, onClose }) {
         <Section title="Sicurezza">
           <Row label="Token storage" value="localStorage (session only)" />
           <Row label="Credenziali" value="Non trasmesse a server propri" />
-          <Row label="Proxy immagini" value="/api/proxy-image — token lato server" />
+          <Row label="Token nei media" value={mediaSwActive() ? 'Solo in header (service worker), mai negli URL' : 'Nell\'URL del proxy (ripiego)'} />
           <Row label="CORS headers" value="COOP: same-origin · COEP: credentialless" />
           <Row label="Scopes OAuth" value="drive (read/write), no accesso email" />
           <Row label="Dati utente" value="Zero persistence su backend" />
@@ -177,7 +178,7 @@ export default function StatusModal({ auth, onClose }) {
         {/* Ecosystem */}
         <Section title="Ecosistema">
           <Row label="Drive API" value="v3 · REST · OAuth 2.0 PKCE" />
-          <Row label="Thumbnail proxy" value="/api/proxy-image (bypass CORS)" />
+          <Row label="Anteprime" value="CDN Google · anteprime video BR in cache locale" />
           <Row label="Upload Drive" value="Multipart · drive/v3/files?uploadType=multipart" />
           <Row label="Ricerca globale" value="fullText contains · Drive search" />
           <Row label="pHash similarity" value="Hamming distance ≤ 22 · canvas" />

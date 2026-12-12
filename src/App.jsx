@@ -15,6 +15,7 @@ import SimilarityBalloonStack from './components/SimilarityBalloonStack'
 import { SearchStateProvider } from './context/SearchStateContext'
 import AppHeaderBrand from './components/AppHeaderBrand'
 import { refreshAccessToken } from './auth'
+import { setMediaToken } from './mediaStream'
 import './App.css'
 
 class ErrorBoundary extends Component {
@@ -156,6 +157,9 @@ function App() {
       return null
     }
   }, [auth])
+
+  // Il service worker dei media riceve il token dalla pagina (mai negli URL)
+  useEffect(() => { setMediaToken(auth?.accessToken, handleTokenRefresh) }, [auth, handleTokenRefresh])
 
   if (loading) {
     return <div className="loading">Caricamento...</div>

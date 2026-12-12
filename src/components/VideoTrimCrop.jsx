@@ -2,6 +2,7 @@
 import { useRef, useState, useEffect, useCallback } from 'react'
 import { RATIOS } from './CropEditor'
 import './VideoTrimCrop.css'
+import { driveMediaUrl } from '../mediaStream'
 
 function fmt(s) {
   const m = Math.floor(s / 60), sec = Math.floor(s % 60)
@@ -23,7 +24,7 @@ export default function VideoTrimCrop({ clip, auth, onChange }) {
   const dragRef = useRef(null)
 
   // Drive video URL (authenticated)
-  const videoSrc = `/api/proxy-video?id=${file.id}&token=${encodeURIComponent(auth.accessToken)}`
+  const videoSrc = driveMediaUrl(file.id, auth.accessToken, 'video')
 
   useEffect(() => {
     const v = videoRef.current
