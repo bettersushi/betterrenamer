@@ -77,7 +77,17 @@ function PhotoViewer({ item, onClose }) {
   const [dragging, setDragging] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const startY = useRef(null)
+  const [leaving, setLeaving] = useState(false)
   const CLOSE_AT = 110
+
+  // Uscita: la foto scivola giù fuori dallo schermo, poi si chiude
+  const close = () => {
+    if (leaving) return
+    setLeaving(true)
+    setDragging(false)
+    setDy(window.innerHeight)
+    setTimeout(onClose, 240)
+  }
 
   // Drive: thumbnailLink termina con =s220 → stessa immagine a 2000px; altri URL invariati
   const big = /=s\d+$/.test(item.thumb) ? item.thumb.replace(/=s\d+$/, '=s2000') : item.thumb
@@ -90,39 +100,42 @@ function PhotoViewer({ item, onClose }) {
   const onEnd = () => {
     setDragging(false)
     startY.current = null
-    if (dy > CLOSE_AT) onClose()
+    if (dy > CLOSE_AT) close()
     else setDy(0)
   }
 
   const fade = Math.max(0, 1 - dy / 400)
+  const imgStyle = {
+    transform: `translateY(${dy}px) scale(${1 - Math.min(dy, 400) / 2000})`,
+    transition: dragging ? 'none' : 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)',
+  }
 
   return (
     <div
       className="fpm-viewer"
-      style={{ background: `rgba(0,0,0,${0.92 * fade})` }}
-      onClick={e => { if (e.target === e.currentTarget) onClose() }}
+      style={{ background: `rgba(0,0,0,${0.92 * fade})`, transition: dragging ? 'none' : 'background 0.24s ease' }}
+      onClick={e => { if (e.target === e.currentTarget || e.target.classList.contains('fpm-viewer-stage')) close() }}
       onTouchStart={onStart}
       onTouchMove={onMove}
       onTouchEnd={onEnd}
       onTouchCancel={onEnd}
     >
-      <button className="fpm-viewer-close" onClick={onClose} aria-label="Chiudi foto">
+      <button className="fpm-viewer-close" onClick={close} aria-label="Chiudi foto">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
-      {!loaded && <img className="fpm-viewer-img placeholder" src={item.thumb} alt="" referrerPolicy="no-referrer" style={{ transform: `translateY(${dy}px) scale(${1 - dy / 2000})` }} />}
-      <img
-        className="fpm-viewer-img"
-        src={big}
-        alt={item.name}
-        referrerPolicy="no-referrer"
-        onLoad={() => setLoaded(true)}
-        style={{
-          display: loaded ? 'block' : 'none',
-          transform: `translateY(${dy}px) scale(${1 - dy / 2000})`,
-          transition: dragging ? 'none' : 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)',
-        }}
-        draggable={false}
-      />
+      {/* entra dal basso (swipe al contrario); dentro, la foto segue il dito */}
+      <div className="fpm-viewer-stage">
+        {!loaded && <img className="fpm-viewer-img placeholder" src={item.thumb} alt="" referrerPolicy="no-referrer" style={imgStyle} draggable={false} />}
+        <img
+          className="fpm-viewer-img"
+          src={big}
+          alt={item.name}
+          referrerPolicy="no-referrer"
+          onLoad={() => setLoaded(true)}
+          style={{ ...imgStyle, display: loaded ? 'block' : 'none' }}
+          draggable={false}
+        />
+      </div>
       <div className="fpm-viewer-name" style={{ opacity: fade }}>{item.name}</div>
     </div>
   )

@@ -34,6 +34,7 @@ import GifConvertModal from '../components/GifConvertModal'
 import VideoThumbPickerModal from '../components/VideoThumbPickerModal'
 import FloatingBulkBar from '../components/FloatingBulkBar'
 import FolderPreviewModal from '../components/FolderPreviewModal'
+import { FOLDER_COLORS } from '../driveFolderColors'
 import { isMp4 } from '../videoToGif'
 import { needsVideoThumbnail, isVideo } from '../videoThumbnail'
 import RulesModal from '../components/RulesModal'
@@ -333,6 +334,18 @@ const IconThumbBulk = () => (
     <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>
   </svg>
 )
+const IconRenameBulk = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M15 4V2m0 18v-2M8 12H2m18 0h-2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/><circle cx="12" cy="12" r="3"/></svg>
+)
+const IconPencilBulk = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+)
+const IconPaletteBulk = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 22c-4.4 0-8-2.5-8-7 0-3.6 2.3-6.5 5-8.5"/><path d="M14.5 21.5c1.5-1 3.5-3 3.5-6 0-1-.5-2-1-2.5"/></svg>
+)
+const IconGalleryBulk = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+)
 const IconCheckBulk = () => (
   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
 )
@@ -472,6 +485,9 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   const drawerTouchX = useRef(null)
   const headerSwipeX = useRef(null)
   const [folderPreview, setFolderPreview] = useState(null) // cartella mostrata nel modale anteprime (tasto occhio)
+  // Selezione cartelle (stessa Map delle spunte nell'albero): barra floating dedicata
+  const [bulkFolderMoveActive, setBulkFolderMoveActive] = useState(false)
+  const [folderColorPop, setFolderColorPop] = useState(null) // { x, y }
   // Altezza regolabile della zona sottocartelle (maniglia tra cartelle e file), min 126px a testa
   const SUBFOLDER_MIN = 126
   const [subfolderMax, setSubfolderMax] = useState(() => {
@@ -634,7 +650,9 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
       progress: { current: 0, total: source.files ? source.files.length : 0, currentFile: '', phase: '' },
       entries: [],
     }
-    if (source.files) {
+    if (source.folders) {
+      source.folders.forEach(f => enqueueRaw({ ...base, rootFolderName: f.name, folderId: f.id, folderName: f.name }))
+    } else if (source.files) {
       enqueueRaw({
         ...base,
         rootFolderName: source.files.length === 1 ? source.files[0].name : `${source.files.length} video`,
@@ -1011,6 +1029,45 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
       return photos.filter(p => !ids.has(p.id))
     })
   }, [auth.accessToken, selectedIds, exitSelectionMode])
+
+  // ── Azioni sulle cartelle selezionate (anche insieme a foto selezionate) ──
+  const removeFoldersFromView = useCallback((ids) => {
+    setCurrentSubfolders(sf => sf.filter(s => !ids.has(s.id)))
+    setTreeChildren(t => { const c = { ...t }; Object.keys(c).forEach(k => { c[k] = c[k].filter(x => !ids.has(x.id)) }); return c })
+  }, [])
+  const clearFolderSelection = useCallback(() => {
+    setCheckedTreeFolders(new Map())
+    setBulkDeleteConfirm(false)
+    setFolderColorPop(null)
+  }, [])
+  const handleBulkFolderMove = useCallback(async (target) => {
+    const folders = [...checkedTreeFolders.values()].filter(f => f.id !== target.id)
+    const photoIds = new Set(selectedIds)
+    setBulkFolderMoveActive(false)
+    clearFolderSelection()
+    if (photoIds.size) handleBulkMove(target)
+    const moved = new Set()
+    const errors = []
+    for (const f of folders) {
+      try {
+        const info = await getFolderParentInfo(auth.accessToken, f.id)
+        const oldParent = info.parents?.[0]
+        if (!oldParent || oldParent === target.id) continue
+        await moveFile(auth.accessToken, f.id, target.id, oldParent)
+        moved.add(f.id)
+      } catch (e) { errors.push(f.name) }
+    }
+    removeFoldersFromView(moved)
+    if (errors.length) alert(`Non è stato possibile spostare: ${errors.join(', ')}`)
+  }, [auth.accessToken, checkedTreeFolders, selectedIds, handleBulkMove, clearFolderSelection, removeFoldersFromView])
+  const handleBulkFolderDelete = useCallback(async () => {
+    const folders = [...checkedTreeFolders.values()]
+    clearFolderSelection()
+    if (selectedIds.size) handleBulkDelete()
+    const done = new Set()
+    await Promise.all(folders.map(f => trashFile(auth.accessToken, f.id).then(() => done.add(f.id)).catch(console.error)))
+    removeFoldersFromView(done)
+  }, [auth.accessToken, checkedTreeFolders, selectedIds, handleBulkDelete, clearFolderSelection, removeFoldersFromView])
 
   const handleCreateFolder = useCallback(async (parentId, parentName) => {
     const name = window.prompt(`Nome della nuova cartella in "${parentName}":`)
@@ -1791,7 +1848,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
               )}
               <div style={{ width: 1, height: 22, background: 'var(--border)', margin: '0 6px', alignSelf: 'center' }} />
               <button
-                onClick={() => { setSelectionMode(m => !m); setSelectedIds(new Set()); setBulkDeleteConfirm(false); setRenameMode(false); setRenameDrafts({}) }}
+                onClick={() => { if (selectionMode) setCheckedTreeFolders(new Map()); setSelectionMode(m => !m); setSelectedIds(new Set()); setBulkDeleteConfirm(false); setRenameMode(false); setRenameDrafts({}) }}
                 className={`thumb-size-btn${selectionMode ? ' select-active' : ''}`}
                 title={selectionMode ? 'Esci dalla selezione' : 'Seleziona foto'}
               >
@@ -1847,7 +1904,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
                 </svg>
               </button>}
-              {checkedTreeFolders.size > 0 && (
+              {checkedTreeFolders.size > 0 && !isMobile && (
                 <span style={{ fontSize: 11, color: 'var(--select)', fontWeight: 700, marginLeft: 2, whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 4 }}>
                   {checkedTreeFolders.size} cartell{checkedTreeFolders.size === 1 ? 'a' : 'e'} sel.
                   <button
@@ -2042,14 +2099,15 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                     role="button"
                     tabIndex={0}
                     className={thumbSize === 'list'
-                      ? `list-row list-row-folder${dragOverFolder === f.id ? ' drop-target' : ''}`
-                      : `subfolder-grid-item${dragOverFolder === f.id ? ' drop-target' : ''}`}
+                      ? `list-row list-row-folder${dragOverFolder === f.id ? ' drop-target' : ''}${checkedTreeFolders.has(f.id) ? ' selected' : ''}`
+                      : `subfolder-grid-item${dragOverFolder === f.id ? ' drop-target' : ''}${checkedTreeFolders.has(f.id) ? ' selected' : ''}`}
                     style={thumbSize !== 'list' && f.folderColorRgb ? { borderColor: f.folderColorRgb } : undefined}
                     onClick={() => {
                       activeFolderRef.current = null
                       clearTimeout(folderHoverTimer.current)
                       setFolderTooltip(null)
                       tooltipSuppressUntilRef.current = Date.now() + 1200
+                      if (selectionMode) { toggleTreeFolderCheck(f); return } // in selezione: seleziona invece di aprire
                       selectFolder(f.id, f.name)
                     }}
                     onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectFolder(f.id, f.name) } }}
@@ -2593,7 +2651,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
       )}
 
       {/* Mobile: Carica + Better Renamer come pulsanti tondi floating in basso a destra */}
-      {isMobile && !selectionMode && !renameMode && !drawerOpen && !mobileSearchOpen && (
+      {isMobile && !selectionMode && checkedTreeFolders.size === 0 && !renameMode && !drawerOpen && !mobileSearchOpen && (
         <div className="mobile-fabs">
           <button className="mobile-fab upload" onClick={() => uploadInputRef.current?.click()} title="Carica file" aria-label="Carica file">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -2610,7 +2668,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
       )}
 
       {/* Bulk action bar — toolbar verticale floating a destra (non finisce sotto la coda) */}
-      {selectionMode && selectedIds.size > 0 && (
+      {selectionMode && selectedIds.size > 0 && checkedTreeFolders.size === 0 && (
         <FloatingBulkBar areaSelector=".content-area">
           {bulkDeleteConfirm ? (
             <>
@@ -2662,6 +2720,115 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
             </>
           )}
         </FloatingBulkBar>
+      )}
+
+      {/* Cartelle selezionate (tap in modalità Seleziona o spunte in sidebar): barra dedicata.
+          Con foto selezionate insieme → solo azioni valide per entrambe (Sposta, Elimina). */}
+      {checkedTreeFolders.size > 0 && (() => {
+        const folders = [...checkedTreeFolders.values()]
+        const single = folders.length === 1 ? folders[0] : null
+        const mixed = selectedIds.size > 0
+        const label = mixed
+          ? `${folders.length + selectedIds.size} elementi`
+          : `${folders.length} cartell${folders.length === 1 ? 'a' : 'e'}`
+        return (
+          <FloatingBulkBar areaSelector=".content-area">
+            {bulkDeleteConfirm ? (
+              <>
+                <span className="bulk-count bulk-count-danger">Elimina {label}?</span>
+                <button className="bulk-btn bulk-btn-danger" onClick={handleBulkFolderDelete} title="Conferma eliminazione">
+                  <IconCheckBulk /><span className="bulk-label">Conferma</span>
+                </button>
+                <button className="bulk-btn" onClick={() => setBulkDeleteConfirm(false)} title="Annulla">
+                  <IconCloseBulk /><span className="bulk-label">Annulla</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="bulk-count" title={label}>
+                  {mixed ? folders.length + selectedIds.size : folders.length}<span className="bulk-label"> {mixed ? 'elementi' : (folders.length === 1 ? 'cartella' : 'cartelle')}</span>
+                </span>
+                {selectionMode && !mixed && currentSubfolders.length > 1 && (
+                  <button className="bulk-btn" onClick={() => setCheckedTreeFolders(new Map(currentSubfolders.map(f => [f.id, { id: f.id, name: f.name }])))} title={`Seleziona tutte le cartelle (${currentSubfolders.length})`}>
+                    <IconSelectAllBulk /><span className="bulk-label">Tutte le cartelle ({currentSubfolders.length})</span>
+                  </button>
+                )}
+                <div className="bulk-divider" />
+                {!mixed && (
+                  <button className="bulk-btn" onClick={() => { setRenameMegaModalFolders(folders); setRenameMegaModalFolder(null); setShowRenameMegaModal(true) }} title="Better Renamer">
+                    <IconRenameBulk /><span className="bulk-label">Better Renamer</span>
+                  </button>
+                )}
+                {single && !mixed && (
+                  <button className="bulk-btn" onClick={() => setRenameFolder(single)} title="Rinomina">
+                    <IconPencilBulk /><span className="bulk-label">Rinomina</span>
+                  </button>
+                )}
+                <button className="bulk-btn" onClick={() => setBulkFolderMoveActive(true)} title="Sposta in...">
+                  <IconMoveBulk /><span className="bulk-label">Sposta in...</span>
+                </button>
+                {!mixed && (
+                  <button className="bulk-btn" onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setFolderColorPop(p => p ? null : { x: r.left, y: r.top }) }} title="Colore cartella">
+                    <IconPaletteBulk /><span className="bulk-label">Colore</span>
+                  </button>
+                )}
+                {!mixed && (
+                  <button className="bulk-btn" onClick={() => setGifConvertSource(single ? { folder: { id: single.id, name: single.name } } : { folders })} title="Converti video in GIF">
+                    <IconGifBulk /><span className="bulk-label">Converti video in GIF</span>
+                  </button>
+                )}
+                {single && !mixed && (
+                  <button className="bulk-btn" onClick={() => window.open(`/galleria/${single.id}`, '_blank', 'noopener')} title="Apri galleria GIF">
+                    <IconGalleryBulk /><span className="bulk-label">Apri galleria GIF</span>
+                  </button>
+                )}
+                {!mixed && (
+                  <button className="bulk-btn" onClick={() => { folders.forEach(f => enqueueVideoThumbs({ folder: { id: f.id, name: f.name } })); clearFolderSelection() }} title="Genera anteprime video mancanti">
+                    <IconThumbBulk /><span className="bulk-label">Genera anteprime video</span>
+                  </button>
+                )}
+                <div className="bulk-divider" />
+                <button className="bulk-btn bulk-btn-danger" onClick={() => setBulkDeleteConfirm(true)} title="Elimina">
+                  <IconTrash /><span className="bulk-label">Elimina</span>
+                </button>
+                <button className="bulk-btn" onClick={() => { clearFolderSelection(); if (mixed) setSelectedIds(new Set()) }} title="Annulla selezione">
+                  <IconCloseBulk /><span className="bulk-label">Annulla selezione</span>
+                </button>
+              </>
+            )}
+          </FloatingBulkBar>
+        )
+      })()}
+
+      {folderColorPop && checkedTreeFolders.size > 0 && (
+        <>
+          <div style={{ position: 'fixed', inset: 0, zIndex: 1600 }} onClick={() => setFolderColorPop(null)} />
+          <div
+            className="folder-color-pop"
+            style={{ top: Math.max(8, Math.min(folderColorPop.y, window.innerHeight - 140)), right: 12 }}
+          >
+            {FOLDER_COLORS.map(c => (
+              <button
+                key={c}
+                className="folder-color-swatch"
+                style={{ background: c }}
+                title={c}
+                onClick={() => { [...checkedTreeFolders.values()].forEach(f => handleColorFolder(f, c)); setFolderColorPop(null) }}
+              />
+            ))}
+          </div>
+        </>
+      )}
+
+      {bulkFolderMoveActive && (
+        <FolderPickerModal
+          accessToken={auth.accessToken}
+          title={selectedIds.size
+            ? `Sposta ${checkedTreeFolders.size + selectedIds.size} elementi in…`
+            : `Sposta ${checkedTreeFolders.size} cartell${checkedTreeFolders.size === 1 ? 'a' : 'e'} in…`}
+          onClose={() => setBulkFolderMoveActive(false)}
+          onConfirm={(target) => handleBulkFolderMove(target)}
+        />
       )}
 
       {/* Undo toast */}

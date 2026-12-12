@@ -1689,3 +1689,45 @@
     border-left-color: var(--border);
   }
 }
+
+/* Cartelle selezionate (giallo curcuma, come le foto) */
+.subfolder-grid-item.selected {
+  background: color-mix(in srgb, var(--select) 26%, var(--surface));
+  border-color: var(--select);
+  box-shadow: inset 0 0 0 1px var(--select);
+}
+.subfolder-grid-item.selected > svg:first-child {
+  color: var(--select-ink, #7a5200);
+}
+.list-row-folder.selected {
+  background: color-mix(in srgb, var(--select) 22%, transparent);
+}
+.selecting .subfolder-grid-item {
+  cursor: pointer;
+}
+
+/* Palette colore per più cartelle */
+.folder-color-pop {
+  position: fixed;
+  z-index: 1601;
+  display: grid;
+  grid-template-columns: repeat(4, 26px);
+  gap: 8px;
+  padding: 10px;
+  margin-right: 64px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+}
+.folder-color-swatch {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  cursor: pointer;
+}
+.folder-color-swatch:hover {
+  transform: scale(1.12);
+}

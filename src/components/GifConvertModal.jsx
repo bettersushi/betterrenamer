@@ -47,7 +47,9 @@ export default function GifConvertModal({ source, onClose, onConfirm }) {
             <div style={{ fontSize: 11, color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {files
                 ? `${convertible} MP4 da convertire${tooLong ? `, ${tooLong} oltre 30s verranno saltati` : ''}`
-                : `Tutti gli MP4 in "${source.folder.name}" e sottocartelle (oltre 30s saltati)`}
+                : source.folders
+                  ? `Tutti gli MP4 in ${source.folders.length} cartelle e sottocartelle (oltre 30s saltati)`
+                  : `Tutti gli MP4 in "${source.folder.name}" e sottocartelle (oltre 30s saltati)`}
             </div>
           </div>
           <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', padding: 4, borderRadius: 6, display: 'flex', alignItems: 'center' }}>
