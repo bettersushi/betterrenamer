@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { fetchFolderTooltipItems } from '../drive'
+import { driveMediaUrl } from '../mediaStream'
 import './FolderPreviewModal.css'
 
 // Anteprime del contenuto di una cartella, al centro dello schermo su 3 colonne.
@@ -55,10 +56,15 @@ export default function FolderPreviewModal({ folder, accessToken, onClose, onOpe
           {items && items.length > 0 && (
             <div className="fpm-grid">
               {items.map(it => (
-                <div key={it.id || it.name} className={`fpm-cell${it.thumb ? ' clickable' : ''}`} title={it.name} onClick={() => { if (it.thumb) setViewer(it) }}>
+                <div key={it.id || it.name} className={`fpm-cell${canView(it) ? ' clickable' : ''}`} title={it.name} onClick={() => { if (canView(it)) setViewer(it) }}>
                   {it.thumb
                     ? <img src={sharp(it.thumb)} alt="" loading="lazy" referrerPolicy="no-referrer" />
                     : <div className="fpm-noimg">{(it.name.split('.').pop() || '').toUpperCase()}</div>}
+                  {isVid(it) && (
+                    <span className="fpm-play" aria-hidden="true">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
+                    </span>
+                  )}
                   <span className="fpm-cell-name">{it.name}</span>
                 </div>
               ))}
@@ -66,13 +72,21 @@ export default function FolderPreviewModal({ folder, accessToken, onClose, onOpe
           )}
         </div>
       </div>
-      {viewer && <PhotoViewer item={viewer} onClose={() => setViewer(null)} />}
+      {viewer && <PhotoViewer item={viewer} accessToken={accessToken} onClose={() => setViewer(null)} />}
     </div>
   )
 }
 
 // Foto a tutto schermo sopra il modale anteprime: ✕ in alto a destra o swipe verso il basso.
-function PhotoViewer({ item, onClose }) {
+const isVid = it => (it?.mimeType || '').startsWith('video/') || /\.(mp4|mov|m4v|webm)$/i.test(it?.name || '')
+const isGifItem = it => it?.mimeType === 'image/gif' || /\.gif$/i.test(it?.name || '')
+const canView = it => !!it?.id && (!!it.thumb || isVid(it) || isGifItem(it))
+
+// Foto/GIF/video a tutto schermo sopra il modale: ✕ in alto a destra o swipe verso il basso.
+function PhotoViewer({ item, accessToken, onClose }) {
+  const video = isVid(item)
+  const gif = isGifItem(item)
+  const videoRef = useRef(null)
   const [dy, setDy] = useState(0)
   const [dragging, setDragging] = useState(false)
   const [loaded, setLoaded] = useState(false)
@@ -90,9 +104,17 @@ function PhotoViewer({ item, onClose }) {
   }
 
   // Drive: thumbnailLink termina con =s220 → stessa immagine a 2000px; altri URL invariati
-  const big = /=s\d+$/.test(item.thumb) ? item.thumb.replace(/=s\d+$/, '=s2000') : item.thumb
+  const thumbBig = item.thumb ? (/=s\d+$/.test(item.thumb) ? item.thumb.replace(/=s\d+$/, '=s2000') : item.thumb) : null
+  // GIF: l'originale animato (la miniatura di Google è ferma); foto: anteprima 2000px
+  const big = gif ? driveMediaUrl(item.id, accessToken, 'image') : thumbBig
 
-  const onStart = e => { startY.current = e.touches[0].clientY; setDragging(true) }
+  const onStart = e => {
+    // sui video lo swipe non parte dalla barra dei controlli in basso
+    const v = videoRef.current?.getBoundingClientRect()
+    if (v && e.touches[0].clientY > v.bottom - 70) { startY.current = null; return }
+    startY.current = e.touches[0].clientY
+    setDragging(true)
+  }
   const onMove = e => {
     if (startY.current == null) return
     setDy(Math.max(0, e.touches[0].clientY - startY.current)) // solo verso il basso
@@ -125,16 +147,33 @@ function PhotoViewer({ item, onClose }) {
       </button>
       {/* entra dal basso (swipe al contrario); dentro, la foto segue il dito */}
       <div className="fpm-viewer-stage">
-        {!loaded && <img className="fpm-viewer-img placeholder" src={item.thumb} alt="" referrerPolicy="no-referrer" style={imgStyle} draggable={false} />}
-        <img
-          className="fpm-viewer-img"
-          src={big}
-          alt={item.name}
-          referrerPolicy="no-referrer"
-          onLoad={() => setLoaded(true)}
-          style={{ ...imgStyle, display: loaded ? 'block' : 'none' }}
-          draggable={false}
-        />
+        {video ? (
+          // video vero: diretto da Google (service worker), parte da solo, con i controlli
+          <video
+            ref={videoRef}
+            className="fpm-viewer-img fpm-viewer-video"
+            src={driveMediaUrl(item.id, accessToken, 'video')}
+            poster={thumbBig || undefined}
+            controls
+            autoPlay
+            playsInline
+            style={imgStyle}
+          />
+        ) : (
+          <>
+            {!loaded && item.thumb && <img className="fpm-viewer-img placeholder" src={item.thumb} alt="" referrerPolicy="no-referrer" style={imgStyle} draggable={false} />}
+            <img
+              className="fpm-viewer-img"
+              src={big}
+              alt={item.name}
+              referrerPolicy="no-referrer"
+              onLoad={() => setLoaded(true)}
+              onError={() => setLoaded(true)}
+              style={{ ...imgStyle, display: loaded ? 'block' : 'none' }}
+              draggable={false}
+            />
+          </>
+        )}
       </div>
       <div className="fpm-viewer-name" style={{ opacity: fade }}>{item.name}</div>
     </div>

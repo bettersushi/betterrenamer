@@ -217,3 +217,26 @@
   from { transform: translateY(100vh); }
   to { transform: translateY(0); }
 }
+
+/* Video: badge ▶ sulla cella e player nel visualizzatore */
+.fpm-play {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  pointer-events: none;
+}
+.fpm-viewer-video {
+  width: 100%;
+  max-height: 100%;
+  background: #000;
+}
