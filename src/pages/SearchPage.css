@@ -1989,7 +1989,7 @@
   line-height: 1.2;
 }
 .subfolder-name-prefix {
-  font-size: 10px;
+  font-size: 9px;
   opacity: 0.6;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2025,4 +2025,20 @@
 @keyframes shortcutHintIn {
   from { opacity: 0; transform: translateX(16px); }
   to { opacity: 1; transform: none; }
+}
+
+/* Vista elenco: righe delle cartelle un po' più alte, prefisso piccolo sopra il nome */
+.list-row-folder { height: 52px; }
+.list-folder-name { display: flex; align-items: center; }
+.list-folder-name .subfolder-name-split {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+.list-folder-name .subfolder-name-main {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

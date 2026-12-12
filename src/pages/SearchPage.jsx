@@ -2407,7 +2407,19 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                         <div className="list-cell list-cell-thumb">
                           <svg width="20" height="20" viewBox="0 0 24 24" fill={f.folderColorRgb || '#f59e0b'} stroke="none"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
                         </div>
-                        <div className="list-cell list-cell-name" style={{ width: columnWidth(LIST_COLUMNS[1]) }}>{f.name}</div>
+                        <div className="list-cell list-cell-name list-folder-name" style={{ width: columnWidth(LIST_COLUMNS[1]) }} title={f.name}>
+                          {(() => {
+                            // come nella griglia: prefisso piccolo sopra (divisione sull'ultimo " - "), nome sotto
+                            const k = f.name.lastIndexOf(' - ')
+                            if (k <= 0 || k >= f.name.length - 3) return <span className="subfolder-name-main">{f.name}</span>
+                            return (
+                              <span className="subfolder-name-split">
+                                <span className="subfolder-name-prefix">{f.name.slice(0, k)}</span>
+                                <span className="subfolder-name-main">{f.name.slice(k + 3)}</span>
+                              </span>
+                            )
+                          })()}
+                        </div>
                         {listColumnsVisible.size && (
                           <div className="list-cell list-cell-size" style={{ width: columnWidth(LIST_COLUMNS[2]), display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
                             {typeof folderFileCounts[f.id] === 'number' ? (
