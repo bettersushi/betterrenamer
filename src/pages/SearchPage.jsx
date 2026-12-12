@@ -2265,7 +2265,17 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                     ) : (
                       <>
                         <svg width="13" height="13" viewBox="0 0 24 24" fill={f.folderColorRgb || 'none'} stroke={f.folderColorRgb || 'currentColor'} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, opacity: f.folderColorRgb ? 1 : 0.6 }}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
-                        <span>{f.name}</span>
+                        {(() => {
+                          // "Prefisso - Nome": il prefisso piccolo in alto, il nome sotto (si divide sull'ultimo " - ")
+                          const k = f.name.lastIndexOf(' - ')
+                          if (k <= 0 || k >= f.name.length - 3) return <span>{f.name}</span>
+                          return (
+                            <span className="subfolder-name-split">
+                              <span className="subfolder-name-prefix">{f.name.slice(0, k)}</span>
+                              <span className="subfolder-name-main">{f.name.slice(k + 3)}</span>
+                            </span>
+                          )
+                        })()}
                         <div
                           className="subfolder-preview-trigger"
                           title="Anteprime"

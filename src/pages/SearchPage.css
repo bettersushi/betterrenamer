@@ -628,7 +628,7 @@
 
 .subfolder-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 6px;
   padding: 10px 12px 4px;
   flex-shrink: 0;
@@ -1975,4 +1975,28 @@
   transform: none;
   background: color-mix(in srgb, var(--border) 60%, var(--bg));
   color: var(--text-primary);
+}
+
+/* Schermi grandi: cartelle ancora più larghe */
+@media (min-width: 1800px) {
+  .subfolder-grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+}
+/* Nome con prefisso: prefisso piccolo sopra, nome vero sotto */
+.subfolder-grid-item .subfolder-name-split {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+.subfolder-name-prefix {
+  font-size: 10px;
+  opacity: 0.6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.subfolder-name-main {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
