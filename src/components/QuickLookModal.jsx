@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch'
 import './QuickLookModal.css'
 import { driveMediaUrl } from '../mediaStream'
@@ -494,6 +494,16 @@ export default function QuickLookModal({ files, auth, onClose, onPrev, onNext, c
 
   // Gesti con un dito: sinistra = successivo, destra = precedente, giù = chiudi.
   // Il contenuto segue il dito (solo nelle direzioni consentite dal gate di FilePreview).
+  // Chiusura animata: il contenuto riscende verso il basso sfumando, poi si chiude davvero
+  const [closing, setClosing] = useState(false)
+  const closingRef = useRef(false)
+  const requestClose = useCallback(() => {
+    if (closingRef.current) return
+    closingRef.current = true
+    setClosing(true)
+    setTimeout(() => onClose(), 260)
+  }, [onClose])
+
   const swipeGateRef = useRef(null)
   const swipeRef = useRef(null)
   const [swipeDrag, setSwipeDrag] = useState(null) // { dx, dy, axis }
@@ -541,7 +551,7 @@ export default function QuickLookModal({ files, auth, onClose, onPrev, onNext, c
       if (Math.abs(d.dx) < 70 && !(fast && Math.abs(d.dx) > 35)) return
       slideTo(d.dx < 0 ? 1 : -1)
     } else if (d.axis === 'y' && (d.dy > 110 || (fast && d.dy > 50))) {
-      onClose()
+      requestClose()
     }
   }
 
@@ -553,14 +563,14 @@ export default function QuickLookModal({ files, auth, onClose, onPrev, onNext, c
   useEffect(() => {
     const handler = (e) => {
       if (activeIsZoomable && (e.key === 'f' || e.key === 'F')) { e.preventDefault(); setBigMedia(!bigMedia); return }
-      if (e.key === 'Escape' || e.key === ' ') { e.preventDefault(); onClose() }
+      if (e.key === 'Escape' || e.key === ' ') { e.preventDefault(); requestClose() }
       if (hasNav && e.key === 'ArrowLeft') { e.preventDefault(); goPrev() }
       if (hasNav && e.key === 'ArrowRight') { e.preventDefault(); goNext() }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onClose, goPrev, goNext, hasNav, bigMedia, activeIsZoomable])
+  }, [requestClose, goPrev, goNext, hasNav, bigMedia, activeIsZoomable])
 
   useEffect(() => {
     const onResize = () => setMasonryCols(computeMasonryCols())
@@ -578,10 +588,11 @@ export default function QuickLookModal({ files, auth, onClose, onPrev, onNext, c
 
   return (
     <div
-      onClick={e => { if (e.target === e.currentTarget) onClose() }}
+      className={`ql-root${closing ? ' closing' : ''}`}
+      onClick={e => { if (e.target === e.currentTarget) requestClose() }}
       style={{
         position: 'fixed', inset: 0, zIndex: 1000,
-        background: `rgba(0,0,0,${swipeDrag?.axis === 'y' ? 0.85 * Math.max(0.2, 1 - swipeDrag.dy / 400) : 0.85})`,
+        background: `rgba(0,0,0,${closing ? 0 : swipeDrag?.axis === 'y' ? 0.85 * Math.max(0.2, 1 - swipeDrag.dy / 400) : 0.85})`,
         display: 'flex', flexDirection: 'column',
       }}
     >
@@ -612,13 +623,14 @@ export default function QuickLookModal({ files, auth, onClose, onPrev, onNext, c
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexShrink: 0, marginLeft: 12 }}>
           <span className="ql-head-hint" style={{ color: 'rgba(255,255,255,0.4)', fontSize: '11px' }}>ESC per chiudere{hasNav ? ' · ← → naviga' : ''}{activeFile && !isVideo(activeFile) ? ' · ↑↓ zoom' : ''}</span>
-          <button className="ql-head-close" onClick={onClose} style={{ background: 'none', border: 'none', color: 'white', fontSize: '20px', cursor: 'pointer', lineHeight: 1, padding: '0 4px' }}>✕</button>
+          <button className="ql-head-close" onClick={requestClose} style={{ background: 'none', border: 'none', color: 'white', fontSize: '20px', cursor: 'pointer', lineHeight: 1, padding: '0 4px' }}>✕</button>
         </div>
       </div>
 
       {/* Content */}
       <div
-        onClick={e => { if (e.target === e.currentTarget) onClose() }}
+        className={`ql-content${closing ? ' closing' : ''}`}
+        onClick={e => { if (e.target === e.currentTarget) requestClose() }}
         style={{ flex: 1, overflow: 'auto', padding: '16px', display: 'flex', alignItems: (files.length > 1 && !isGridFocused) ? 'flex-start' : 'center', justifyContent: 'center' }}
       >
         {(files.length === 1 || isGridFocused) ? (
