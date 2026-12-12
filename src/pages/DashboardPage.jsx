@@ -268,11 +268,12 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
     restartJob, restartAll,
   } = useRenameQueue()
 
-  const handleAddToQueue = () => {
+  // start=true: "Aggiungi e avvia" — il job entra in coda e parte subito
+  const handleAddToQueue = (start = false) => {
     if (preview.length === 0 || !previewFolder) return
     const effectiveOrganizeMedia = moveOnly ? true : organizeMedia
     const toProcess = preview.filter(p => !p.skip || needsMediaMove(p, moveOnly, effectiveOrganizeMedia))
-    enqueueJob({
+    const jobId = enqueueJob({
       rootFolderName: previewFolder.name,
       rootFolderId: previewFolder.id,
       mode,
@@ -282,6 +283,7 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
       skipCount: preview.length - toProcess.length,
       progress: { current: 0, total: toProcess.length, currentFile: '', phase: '' },
     })
+    if (start === true) startJob(jobId)
     setPreview([])
     setPreviewFolder(null)
     setCheckedFolders(new Set())
@@ -960,11 +962,16 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
             {!isMobile && preview.length > 0 && (() => {
               const toProcessCount = preview.filter(needsAnyAction).length
               return (
-                <button onClick={handleAddToQueue} className="btn-primary" disabled={toProcessCount === 0} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', flexShrink: 0, opacity: toProcessCount === 0 ? 0.5 : 1 }}>
-                  <IconPlus /> Aggiungi alla coda (
-                  <strong style={{ fontWeight: 800, textDecoration: 'underline', textUnderlineOffset: 2 }}>{toProcessCount}</strong>
-                  {toProcessCount !== preview.length && ` su ${preview.length}`} file)
-                </button>
+                <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+                  <button onClick={() => handleAddToQueue(false)} className="btn-primary" disabled={toProcessCount === 0} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', opacity: toProcessCount === 0 ? 0.5 : 1 }}>
+                    <IconPlus /> Aggiungi alla coda (
+                    <strong style={{ fontWeight: 800, textDecoration: 'underline', textUnderlineOffset: 2 }}>{toProcessCount}</strong>
+                    {toProcessCount !== preview.length && ` su ${preview.length}`} file)
+                  </button>
+                  <button onClick={() => handleAddToQueue(true)} className="btn-avvia-tutto" disabled={toProcessCount === 0} style={{ flex: 1, justifyContent: 'center', opacity: toProcessCount === 0 ? 0.5 : 1 }}>
+                    <IconPlay /> Aggiungi alla coda e avvia
+                  </button>
+                </div>
               )
             })()}
           </div>
@@ -977,7 +984,7 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
         const toProcessCount = preview.filter(needsAnyAction).length
         const hasPreview = preview.length > 0
         return (
-          <div className="rn-fab-bar">
+          <div className={`rn-fab-bar${hasPreview ? ' wide' : ''}`}>
             <button
               onClick={handleGeneratePreview}
               disabled={previewLoading}
@@ -991,10 +998,15 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
               {!hasPreview && <span>{previewLoading ? 'Analisi in corso…' : 'Genera preview'}</span>}
             </button>
             {hasPreview && (
-              <button onClick={handleAddToQueue} disabled={toProcessCount === 0} className="rn-fab primary">
-                <IconPlus />
-                <span>Aggiungi alla coda · <strong>{toProcessCount}</strong>{toProcessCount !== preview.length ? `/${preview.length}` : ''}</span>
-              </button>
+              <>
+                <button onClick={() => handleAddToQueue(false)} disabled={toProcessCount === 0} className="rn-fab secondary rn-fab-flex" title={`Aggiungi alla coda ${toProcessCount}${toProcessCount !== preview.length ? ` su ${preview.length}` : ''} file`}>
+                  <span>Aggiungi · <strong>{toProcessCount}</strong></span>
+                </button>
+                <button onClick={() => handleAddToQueue(true)} disabled={toProcessCount === 0} className="rn-fab primary rn-fab-flex">
+                  <IconPlay />
+                  <span>Aggiungi e avvia</span>
+                </button>
+              </>
             )}
           </div>
         )

@@ -642,3 +642,19 @@
   border-radius: 10px;
   font-size: 13px;
 }
+
+/* Mobile con preview pronta: rigenera + Aggiungi + Aggiungi e avvia, su tutta la larghezza */
+.rn-fab-bar.wide {
+  left: max(16px, env(safe-area-inset-left));
+}
+.rn-fab.rn-fab-flex {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 14px;
+  font-size: 14px;
+}
+.rn-fab.rn-fab-flex span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
