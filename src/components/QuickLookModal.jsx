@@ -126,6 +126,9 @@ const ZOOM_MAX = 400
 
 function FilePreview({ file, token, loop = false, onLoopChange, big = false, swipeGateRef }) {
   const [ready, setReady] = useState(false)
+  // fitted: l'originale è caricato E già adattato allo schermo → solo allora sostituisce l'anteprima
+  // (prima l'anteprima spariva e l'originale entrava in dissolvenza: la foto "spariva e ricompariva")
+  const [fitted, setFitted] = useState(false)
   const [realAspectRatio, setRealAspectRatio] = useState(null)
   // Loop video: preferenza ricordata; a fine riproduzione compare il tasto "Riproduci in loop"
   const [ended, setEnded] = useState(false)
@@ -143,6 +146,7 @@ function FilePreview({ file, token, loop = false, onLoopChange, big = false, swi
 
   useEffect(() => {
     setReady(false)
+    setFitted(false)
     setNaturalSize(null)
     setScalePct(100)
     setFitMode('contain')
@@ -220,8 +224,9 @@ function FilePreview({ file, token, loop = false, onLoopChange, big = false, swi
 
   // applica il fit "Adatta" iniziale non appena conosciamo la dimensione nativa
   useEffect(() => {
-    if (!naturalSize || !transformRef.current) return
-    applyScale(computeFitScale(), 'contain', 0)
+    if (!naturalSize) return
+    if (transformRef.current) applyScale(computeFitScale(), 'contain', 0)
+    requestAnimationFrame(() => requestAnimationFrame(() => setFitted(true)))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [naturalSize])
 
@@ -342,7 +347,7 @@ function FilePreview({ file, token, loop = false, onLoopChange, big = false, swi
   return (
     <div ref={containerRef} style={{ position: 'relative', width: '100%', height: big ? 'calc(100vh - 90px)' : 'calc(100vh - 120px)', overflow: 'hidden', borderRadius: 8 }}>
       {/* anteprima grande e nitida di Google mentre arriva l'originale */}
-      {!ready && sharpThumb && (
+      {!fitted && sharpThumb && (
         <img
           src={sharpThumb}
           alt=""
@@ -373,13 +378,12 @@ function FilePreview({ file, token, loop = false, onLoopChange, big = false, swi
             src={origFailed && sharpThumb ? sharpThumb : imgSrc(file, token)}
             alt={file.name}
             onLoad={handleImgLoad}
-            onError={() => { if (!origFailed && sharpThumb) setOrigFailed(true); else setReady(true) }}
+            onError={() => { if (!origFailed && sharpThumb) setOrigFailed(true); else { setReady(true); setFitted(true) } }}
             draggable={false}
             style={{
               display: 'block',
               borderRadius: 8,
-              opacity: ready ? 1 : 0,
-              transition: 'opacity 0.35s ease',
+              opacity: fitted ? 1 : 0, // scambio istantaneo con l'anteprima (stessa foto, stessa posizione)
               cursor: 'grab',
             }}
           />
