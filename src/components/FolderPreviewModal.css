@@ -240,3 +240,11 @@
   max-height: 100%;
   background: #000;
 }
+
+/* Desktop: pannello più contenuto (max ~77% dell'altezza dello schermo) */
+@media (min-width: 769px) {
+  .fpm-panel {
+    width: min(680px, 100%);
+    max-height: min(77dvh, 820px);
+  }
+}
