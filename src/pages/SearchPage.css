@@ -1901,3 +1901,20 @@
   50% { opacity: 0; }
   100% { opacity: 0; }
 }
+
+/* Giochino "MS-DOS" su alcuni nomi della sidebar appena caricati */
+.glitch-mono {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, 'Courier New', monospace;
+  letter-spacing: -0.2px;
+  opacity: 0.85;
+}
+.glitch-cursor {
+  display: inline-block;
+  width: 0.55em;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  background: var(--primary);
+  border-radius: 1px;
+  animation: crumbBlink 0.5s steps(1, end) infinite;
+}

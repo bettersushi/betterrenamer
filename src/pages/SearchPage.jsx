@@ -28,6 +28,7 @@ import MacroToolsMenu from '../components/MacroToolsMenu'
 import MobileHeaderMenu from '../components/MobileHeaderMenu'
 import logoSearchIcon from '../assets/logo-bs.svg'
 import BetterRenamerModal from '../components/BetterRenamerModal'
+import GlitchText, { pickGlitchIds } from '../components/GlitchText'
 import CbDot from '../components/CbDot'
 import BatchOpsModal from '../components/BatchOpsModal'
 import GifConvertModal from '../components/GifConvertModal'
@@ -1629,6 +1630,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   )
 
   const rootFolders = treeChildren['root'] || []
+  const rootGlitchIds = useMemo(() => pickGlitchIds(rootFolders.map(f => f.id)), [treeChildren['root']]) // eslint-disable-line react-hooks/exhaustive-deps
   const showSubfolderSidebar = currentSubfolders.length > 0 && similarTo === null
   const canDragToFolders = globalResults === null && similarTo === null
 
@@ -1737,6 +1739,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                 key={f.id}
                 folder={f}
                 depth={1}
+                glitch={rootGlitchIds.has(f.id)}
                 siblingIds={rootFolders.map(s => s.id)}
                 treeExpanded={treeExpanded}
                 treeChildren={treeChildren}
@@ -3155,13 +3158,16 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
 }
 
 // Recursive tree node with full tree state passed as props
-function TreeNodeFull({ folder, depth, siblingIds = [], treeExpanded, treeChildren, treeLoading, activeId, onToggle, onSelect, dragOverFolder, setDragOverFolder, onDropPhoto, onContextMenu, checkedTreeFolders, onToggleCheck, onFolderEnter, onFolderMove, onFolderLeave, chevronToggles = false }) {
+function TreeNodeFull({ folder, depth, glitch = false, siblingIds = [], treeExpanded, treeChildren, treeLoading, activeId, onToggle, onSelect, dragOverFolder, setDragOverFolder, onDropPhoto, onContextMenu, checkedTreeFolders, onToggleCheck, onFolderEnter, onFolderMove, onFolderLeave, chevronToggles = false }) {
   const expanded = treeExpanded[folder.id]
   const loading = treeLoading[folder.id]
   const children = treeChildren[folder.id]
   const hasChildren = children === undefined || children.length > 0
 
   const childSiblingIds = (children || []).map(c => c.id)
+  // A ogni apertura della lista, 0–3 cartelle a caso compaiono col giochino "MS-DOS"
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const glitchIds = useMemo(() => (expanded && children ? pickGlitchIds(childSiblingIds) : new Set()), [children, expanded])
 
   // Larghezze casuali e diverse tra loro, stabili per l'intera durata del caricamento
   const skeletonWidths = useMemo(() => [1, 2, 3, 4].map(() => 40 + Math.random() * 45), [folder.id, loading])
@@ -3225,7 +3231,7 @@ function TreeNodeFull({ folder, depth, siblingIds = [], treeExpanded, treeChildr
         </span>
         <span className="tree-folder-icon"><IconFolder color={folder.folderColorRgb} /></span>
         <span className="tree-label" title={folder.name}>
-          {folder.name}
+          <GlitchText text={folder.name} active={glitch} />
         </span>
       </div>
       {expanded && children && children.map(c => (
@@ -3233,6 +3239,7 @@ function TreeNodeFull({ folder, depth, siblingIds = [], treeExpanded, treeChildr
           key={c.id}
           folder={c}
           depth={depth + 1}
+          glitch={glitchIds.has(c.id)}
           siblingIds={childSiblingIds}
           treeExpanded={treeExpanded}
           treeChildren={treeChildren}
