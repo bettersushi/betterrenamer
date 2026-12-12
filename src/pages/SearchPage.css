@@ -1610,7 +1610,14 @@
    Zona cartelle appena più chiara del fondo (in chiaro e in scuro --surface è più chiaro di --bg) */
 .subfolder-grid {
   padding-bottom: 14px;
-  background: color-mix(in srgb, var(--surface) 45%, var(--bg));
+  background-color: color-mix(in srgb, var(--surface) 45%, var(--bg));
+  /* texture tono su tono: righe a 45°, 1px, fitte e quasi impercettibili */
+  background-image: repeating-linear-gradient(
+    45deg,
+    color-mix(in srgb, var(--border) 22%, transparent) 0 1px,
+    transparent 1px 5px
+  );
+  background-attachment: local; /* le righe scorrono con le cartelle */
 }
 .subfolder-split + .search-grid-scroll { padding-top: 14px; }
 .subfolder-split {
