@@ -110,7 +110,7 @@ export default function BrDialog({
 
   return createPortal(
     <div className={`brd-overlay${veil ? '' : ' clear'}`} onMouseDown={e => { if (e.target === e.currentTarget && !busy) onCancel() }}>
-      <div className={`brd-panel${danger ? ' danger' : ''}${multi ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
+      <div className={`brd-panel${danger ? ' danger' : ''}${input?.multiple ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         {overlayToggle && (
           <button
             type="button"

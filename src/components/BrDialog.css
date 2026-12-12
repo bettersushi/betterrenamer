@@ -283,7 +283,7 @@
   cursor: text;
 }
 @keyframes brdGrow { from { min-height: 46px; } to { min-height: 130px; } }
-.brd-panel.wide { max-width: 560px; }
+.brd-panel.wide { max-width: 669px; } /* Nuova cartella: stessa larghezza in modalità singola e multipla */
 
 .brd-chip {
   display: inline-flex;
