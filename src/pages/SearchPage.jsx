@@ -1087,16 +1087,25 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   const handleCreateFolder = useCallback((parentId, parentName) => {
     setNewFolderDialog({ parentId, parentName })
   }, [])
+  // name: stringa, oppure array di nomi (inserimento multiplo) → una cartella per nome, in ordine
   const createFolderNamed = useCallback(async ({ parentId }, name) => {
-    let newFolder
-    try {
-      newFolder = await createFolder(auth.accessToken, name, parentId)
-    } catch (e) {
-      throw new Error('Non è stato possibile creare la cartella: ' + e.message)
+    const names = Array.isArray(name) ? name : [name]
+    let created = 0
+    for (const n of names) {
+      let newFolder
+      try {
+        newFolder = await createFolder(auth.accessToken, n, parentId)
+      } catch (e) {
+        throw new Error(
+          (created ? `Create ${created} di ${names.length}. ` : '') +
+          `Non è stato possibile creare "${n}": ` + e.message
+        )
+      }
+      created++
+      // solo se stiamo guardando quella cartella la nuova va tra le sottocartelle visibili
+      if (parentId === (activeFolderIdRef.current || 'root')) setCurrentSubfolders(sf => [...sf, newFolder])
+      setTreeChildren(t => ({ ...t, [parentId]: [...(t[parentId] || []), newFolder] }))
     }
-    // solo se stiamo guardando quella cartella la nuova va tra le sottocartelle visibili
-    if (parentId === (activeFolderIdRef.current || 'root')) setCurrentSubfolders(sf => [...sf, newFolder])
-    setTreeChildren(t => ({ ...t, [parentId]: [...(t[parentId] || []), newFolder] }))
     setNewFolderDialog(null)
   }, [auth.accessToken])
 
@@ -2936,7 +2945,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
           title="Nuova cartella"
           message={<>Verrà creata in <strong style={{ color: 'var(--text-primary)' }}>{newFolderDialog.parentName || 'My Drive'}</strong></>}
           icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>}
-          input={{ placeholder: 'Nome della cartella', suggestion: newFolderDialog.parentId !== 'root' ? newFolderDialog.parentName : undefined }}
+          input={{ placeholder: 'Nome della cartella', suggestion: newFolderDialog.parentId !== 'root' ? newFolderDialog.parentName : undefined, multiple: true }}
           confirmLabel="Crea cartella"
           onConfirm={name => createFolderNamed(newFolderDialog, name)}
           onCancel={() => setNewFolderDialog(null)}

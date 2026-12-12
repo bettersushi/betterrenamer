@@ -54,9 +54,16 @@
   line-height: 1.5;
   color: var(--text-muted);
 }
+.brd-input-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 14px;
+}
 .brd-input-wrap {
   position: relative;
-  margin-top: 14px;
+  flex: 1;
+  min-width: 0;
 }
 .brd-input {
   width: 100%;
@@ -214,4 +221,122 @@
 }
 @media (hover: none) {
   .brd-suggest-key { display: none; } /* su touch non c'è il tasto Tab */
+}
+
+/* Inserimento multiplo: pulsante accanto al campo, chip dei nomi, anteprima */
+.brd-multi-toggle {
+  flex-shrink: 0;
+  width: 46px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--bg);
+  color: var(--text-secondary);
+}
+.brd-multi-toggle:hover {
+  transform: none;
+  color: var(--primary);
+  border-color: var(--primary);
+}
+.brd-multi-toggle.active {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--bg));
+}
+.brd-multi {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 46px;
+  box-sizing: border-box;
+  padding: 7px 9px;
+  background: var(--bg);
+  border: 1px solid var(--primary);
+  border-radius: 11px;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent);
+  max-height: 160px;
+  overflow-y: auto;
+  cursor: text;
+}
+.brd-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  padding: 3px 4px 3px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent);
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13.5px;
+  line-height: 20px;
+}
+.brd-chip.prefix {
+  padding: 3px 10px;
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--text-muted) 55%, transparent);
+  background: color-mix(in srgb, var(--border) 45%, transparent);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.brd-chip.prefix:hover { transform: none; color: var(--text-primary); }
+.brd-chip.prefix.off {
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+.brd-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.brd-chip-x {
+  margin-left: 2px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-muted);
+  font-size: 15px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.brd-chip-x:hover {
+  transform: none;
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--border) 70%, transparent);
+}
+.brd-multi-input {
+  flex: 1;
+  min-width: 90px;
+  border: none !important;
+  background: none;
+  padding: 4px 2px !important;
+  font-size: 16px;
+  color: var(--text-primary);
+  box-shadow: none !important;
+}
+.brd-multi-preview {
+  margin-top: 10px;
+  max-height: 120px;
+  overflow-y: auto;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.brd-multi-preview-row {
+  padding: 2px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.brd-multi-preview-row::before {
+  content: '📁 ';
 }
