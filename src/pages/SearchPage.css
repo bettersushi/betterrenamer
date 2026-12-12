@@ -1560,3 +1560,21 @@
   -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--crumb-fade), #000 calc(100% - var(--crumb-fade)), transparent 100%);
   mask-image: linear-gradient(to right, transparent 0, #000 var(--crumb-fade), #000 calc(100% - var(--crumb-fade)), transparent 100%);
 }
+
+/* Desktop: percorso scrollabile largo 300px nella sub-toolbar */
+.mobile-breadcrumbs.desktop {
+  width: 300px;
+  flex-shrink: 0;
+  padding: 0;
+}
+.mobile-breadcrumbs.desktop .mobile-crumb {
+  font-size: 12px;
+  padding: 4px 5px;
+}
+.mobile-breadcrumbs.desktop .mobile-crumb:not(.current):hover {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+.mobile-breadcrumbs.desktop .mobile-crumb-sep {
+  font-size: 12px;
+}

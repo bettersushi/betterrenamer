@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { staggerContainer, fadeItem, staggerContainerFast, slideFadeItem } from '../motionVariants'
-import { brThumbUrl, listFiles, searchFilesGlobal, listFilesRecursive, updateFileContent, getFileMetadata, patchFileMetadata, trashFile, restoreFile, copyFile, moveFile, renameFile, createFolder, fetchFolderTooltipItems } from '../drive'
+import { getFolderParentInfo, brThumbUrl, listFiles, searchFilesGlobal, listFilesRecursive, updateFileContent, getFileMetadata, patchFileMetadata, trashFile, restoreFile, copyFile, moveFile, renameFile, createFolder, fetchFolderTooltipItems } from '../drive'
 import QuickLookModal from '../components/QuickLookModal'
 import PalettePicker from '../components/PalettePicker'
 import UserMenu from '../components/UserMenu'
@@ -471,6 +471,9 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   const drawerTouchX = useRef(null)
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false)
   const breadcrumbRowRef = useRef(null)
+  // Percorsi chiesti a Drive quando l'albero non basta (es. dopo un ricaricamento)
+  const [fetchedPaths, setFetchedPaths] = useState({}) // folderId -> [{ id, name }]
+  const folderInfoCache = useRef({}) // folderId -> { id, name, parents }
   const [crumbFade, setCrumbFade] = useState({ left: false, right: false })
   const updateCrumbFade = useCallback(() => {
     const el = breadcrumbRowRef.current
@@ -1380,7 +1383,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
 
   // Percorso della cartella attiva ricostruito dall'albero già caricato
   // (null = percorso sconosciuto, es. cartella raggiunta da una ricerca)
-  const breadcrumbPath = useMemo(() => {
+  const treeBreadcrumbPath = useMemo(() => {
     if (!activeFolderId || activeFolderId === 'root') return [{ id: 'root', name: 'My Drive' }]
     const parentOf = {}
     Object.entries(treeChildren).forEach(([pid, kids]) => (kids || []).forEach(k => { parentOf[k.id] = { pid, name: k.name } }))
@@ -1394,6 +1397,33 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
     }
     return [{ id: 'root', name: 'My Drive' }, ...chain]
   }, [activeFolderId, activeFolderName, treeChildren])
+
+  // Albero insufficiente → risale le cartelle madri su Drive (con cache) fino alla radice
+  useEffect(() => {
+    if (treeBreadcrumbPath || !activeFolderId || activeFolderId === 'root' || fetchedPaths[activeFolderId]) return
+    let cancelled = false
+    const info = async (id) => {
+      if (!folderInfoCache.current[id]) folderInfoCache.current[id] = await getFolderParentInfo(auth.accessToken, id)
+      return folderInfoCache.current[id]
+    }
+    ;(async () => {
+      try {
+        const myDriveId = (await info('root')).id
+        const chain = []
+        let id = activeFolderId
+        for (let guard = 0; id && guard < 40; guard++) {
+          const f = await info(id)
+          if (f.id === myDriveId) { chain.unshift({ id: 'root', name: 'My Drive' }); break }
+          chain.unshift({ id: f.id, name: id === activeFolderId ? (activeFolderName || f.name) : f.name })
+          id = f.parents?.[0] // nessun parent = radice di un Drive condiviso
+        }
+        if (!cancelled && chain.length > 0) setFetchedPaths(p => ({ ...p, [activeFolderId]: chain }))
+      } catch { /* non critico: resta "… › cartella" */ }
+    })()
+    return () => { cancelled = true }
+  }, [treeBreadcrumbPath, activeFolderId, activeFolderName, fetchedPaths, auth.accessToken])
+
+  const breadcrumbPath = treeBreadcrumbPath || fetchedPaths[activeFolderId] || null
 
   // Breadcrumb sempre già scrollato in fondo (cartella attuale visibile)
   useEffect(() => {
@@ -1419,6 +1449,35 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   }
 
   // ── Render ───────────────────────────────────────────────────────────────
+  // Percorso scrollabile (mobile: riga a parte; desktop: 300px nella sub-toolbar)
+  const breadcrumbEl = (
+    <div
+      className={`mobile-breadcrumbs${isMobile ? '' : ' desktop'}${crumbFade.left ? ' fade-left' : ''}${crumbFade.right ? ' fade-right' : ''}`}
+      ref={breadcrumbRowRef}
+      onScroll={updateCrumbFade}
+    >
+      {(breadcrumbPath || [{ id: activeFolderId, name: activeFolderName }]).map((c, i, arr) => {
+        const last = i === arr.length - 1
+        return (
+          <span key={c.id || i} className="mobile-crumb-wrap">
+            {i > 0 && <span className="mobile-crumb-sep">›</span>}
+            {!breadcrumbPath && i === 0 && <span className="mobile-crumb-sep">…›</span>}
+            <button
+              className={`mobile-crumb${last ? ' current' : ''}`}
+              disabled={last}
+              onClick={() => selectFolder(c.id, c.name)}
+            >
+              {i === 0 && breadcrumbPath && (
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="#f59e0b" stroke="none"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
+              )}
+              {c.name}
+            </button>
+          </span>
+        )
+      })}
+    </div>
+  )
+
   const rootFolders = treeChildren['root'] || []
   const showSubfolderSidebar = currentSubfolders.length > 0 && similarTo === null
   const canDragToFolders = globalResults === null && similarTo === null
@@ -1817,33 +1876,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                   </button>
                 )}
               </div>
-              {!similarTo && !globalResults && (
-                <div
-                  className={`mobile-breadcrumbs${crumbFade.left ? ' fade-left' : ''}${crumbFade.right ? ' fade-right' : ''}`}
-                  ref={breadcrumbRowRef}
-                  onScroll={updateCrumbFade}
-                >
-                  {(breadcrumbPath || [{ id: activeFolderId, name: activeFolderName }]).map((c, i, arr) => {
-                    const last = i === arr.length - 1
-                    return (
-                      <span key={c.id || i} className="mobile-crumb-wrap">
-                        {i > 0 && <span className="mobile-crumb-sep">›</span>}
-                        {!breadcrumbPath && i === 0 && <span className="mobile-crumb-sep">…›</span>}
-                        <button
-                          className={`mobile-crumb${last ? ' current' : ''}`}
-                          disabled={last}
-                          onClick={() => selectFolder(c.id, c.name)}
-                        >
-                          {i === 0 && breadcrumbPath && (
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="#f59e0b" stroke="none"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
-                          )}
-                          {c.name}
-                        </button>
-                      </span>
-                    )
-                  })}
-                </div>
-              )}
+              {!similarTo && !globalResults && breadcrumbEl}
             </div>
           )}
 
@@ -1854,12 +1887,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                 <IconChevronLeft /> Indietro
               </button>
             )}
-            {!similarTo && !globalResults && (
-              <span className="sub-toolbar-folder">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="#f59e0b" stroke="none"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
-                {activeFolderName}
-              </span>
-            )}
+            {!similarTo && !globalResults && breadcrumbEl}
             {navHistory.length > 0 && (
               <div className="sub-toolbar-tags">
                 {navHistory.slice(0, 5).map(entry => (
