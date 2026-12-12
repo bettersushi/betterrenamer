@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
+import { useIsMobile } from '../hooks/useIsMobile'
+
 const POSITION_KEY = 'br_bulk_bar_position'
-const SNAP_TRANSITION = 'top 0.22s cubic-bezier(0.2, 0.8, 0.2, 1)'
+const SIDE_KEY = 'br_bulk_bar_side' // mobile: 'left' | 'right'
+const SNAP_TRANSITION = 'top 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), left 0.22s cubic-bezier(0.2, 0.8, 0.2, 1)'
+const sideMargin = () => (window.innerWidth <= 600 ? 10 : 20)
+const leftFor = (side, w) => (side === 'left' ? sideMargin() : window.innerWidth - sideMargin() - w)
 const MARGIN_TOP = 16    // distanza dall'inizio dell'area di navigazione
 const MARGIN_BOTTOM = 24 // distanza dal fondo della finestra
 
@@ -31,15 +36,22 @@ export default function FloatingBulkBar({ areaSelector, children }) {
   const barRef = useRef(null)
   const [position, setPositionRaw] = useState(() => localStorage.getItem(POSITION_KEY) || 'center')
   const setPosition = (p) => { setPositionRaw(p); localStorage.setItem(POSITION_KEY, p) }
+  const isMobile = useIsMobile()
+  const [sideRaw, setSideRaw] = useState(() => localStorage.getItem(SIDE_KEY) || 'right')
+  const side = isMobile ? sideRaw : 'right' // su desktop sempre a destra (a sinistra c'è la sidebar)
+  const setSide = (s) => { setSideRaw(s); localStorage.setItem(SIDE_KEY, s) }
   const [top, setTop] = useState(null)
+  const [left, setLeft] = useState(null)
   const [dragTop, setDragTop] = useState(null)
+  const [dragLeft, setDragLeft] = useState(null)
   const dragState = useRef(null)
 
   const recompute = useCallback(() => {
     const bar = barRef.current
     if (!bar) return
     setTop(topFor(position, bar.offsetHeight, getArea(areaSelector)))
-  }, [position, areaSelector])
+    setLeft(isMobile ? leftFor(side, bar.offsetWidth) : null)
+  }, [position, areaSelector, isMobile, side])
 
   // Ricalcola su resize finestra e quando cambia l'altezza della barra (voci che compaiono/spariscono)
   useLayoutEffect(() => {
@@ -56,8 +68,14 @@ export default function FloatingBulkBar({ areaSelector, children }) {
     e.preventDefault()
     const rect = bar.getBoundingClientRect()
     const clientY = e.touches ? e.touches[0].clientY : e.clientY
-    dragState.current = { startY: clientY, startTop: rect.top, currentTop: rect.top, h: rect.height, moved: false }
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX
+    dragState.current = {
+      startY: clientY, startTop: rect.top, currentTop: rect.top, h: rect.height,
+      startX: clientX, startLeft: rect.left, currentLeft: rect.left, w: rect.width,
+      horizontal: isMobile, moved: false,
+    }
     setDragTop(rect.top)
+    if (isMobile) setDragLeft(rect.left)
   }
 
   useEffect(() => {
@@ -69,13 +87,23 @@ export default function FloatingBulkBar({ areaSelector, children }) {
       if (Math.abs(dy) > 4) ds.moved = true
       ds.currentTop = Math.max(0, Math.min(window.innerHeight - ds.h, ds.startTop + dy))
       setDragTop(ds.currentTop)
+      if (ds.horizontal) {
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX
+        const dx = clientX - ds.startX
+        if (Math.abs(dx) > 4) ds.moved = true
+        ds.currentLeft = Math.max(0, Math.min(window.innerWidth - ds.w, ds.startLeft + dx))
+        setDragLeft(ds.currentLeft)
+      }
     }
     const onUp = () => {
       const ds = dragState.current
       if (!ds) return
       dragState.current = null
       setDragTop(null)
+      setDragLeft(null)
       if (!ds.moved) return
+      // mobile: si aggancia al bordo più vicino (sinistra/destra)
+      if (ds.horizontal) setSide(ds.currentLeft + ds.w / 2 < window.innerWidth / 2 ? 'left' : 'right')
       const area = getArea(areaSelector)
       const mid = ds.currentTop + ds.h / 2
       let nearest = 'center', best = Infinity
@@ -95,6 +123,7 @@ export default function FloatingBulkBar({ areaSelector, children }) {
       window.removeEventListener('touchmove', onMove)
       window.removeEventListener('touchend', onUp)
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [areaSelector])
 
   const dragging = dragTop !== null
@@ -104,6 +133,7 @@ export default function FloatingBulkBar({ areaSelector, children }) {
       className="bulk-action-bar"
       style={{
         top: dragging ? dragTop : (top ?? '50%'),
+        ...(isMobile && (dragLeft !== null || left !== null) ? { left: dragLeft ?? left, right: 'auto' } : null),
         transform: top === null && !dragging ? 'translateY(-50%)' : 'none',
         transition: dragging ? 'none' : SNAP_TRANSITION,
         boxShadow: dragging ? '0 14px 40px rgba(0,0,0,0.32)' : undefined,
@@ -113,7 +143,7 @@ export default function FloatingBulkBar({ areaSelector, children }) {
         className="bulk-handle"
         onMouseDown={onHandleDown}
         onTouchStart={onHandleDown}
-        title="Trascina per spostare (alto, centro, basso)"
+        title={isMobile ? 'Trascina per spostare (alto, centro, basso · sinistra, destra)' : 'Trascina per spostare (alto, centro, basso)'}
         style={{ cursor: dragging ? 'grabbing' : 'grab' }}
       >
         <span />
