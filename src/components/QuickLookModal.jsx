@@ -505,6 +505,12 @@ export default function QuickLookModal({ files, auth, onClose, onPrev, onNext, c
     setTimeout(() => onClose(), mobile ? 260 : 120)
   }, [onClose])
 
+  // Mentre il QuickLook è aperto la pagina non deve fare "tira per aggiornare"
+  useEffect(() => {
+    document.documentElement.classList.add('ql-open')
+    return () => document.documentElement.classList.remove('ql-open')
+  }, [])
+
   // Mobile: la salita dal basso parte quando il primo contenuto è pronto (miniatura, foto o
   // video), altrimenti finirebbe a vuoto mentre la foto arriva dalla rete. Max 700 ms di attesa.
   const contentRef = useRef(null)

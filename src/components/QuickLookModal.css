@@ -262,3 +262,17 @@
     pointer-events: none;
   }
 }
+
+/* Gesti: il QuickLook li gestisce lui (swipe, giù per chiudere, zoom della libreria).
+   Senza questo, lo swipe in giù su mobile attivava il "tira per aggiornare" del browser. */
+.ql-root,
+.ql-content {
+  overscroll-behavior: contain;
+}
+.ql-img-wrap {
+  touch-action: none;
+}
+html.ql-open,
+html.ql-open body {
+  overscroll-behavior: none;
+}
