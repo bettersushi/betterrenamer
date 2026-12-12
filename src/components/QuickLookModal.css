@@ -276,3 +276,8 @@ html.ql-open,
 html.ql-open body {
   overscroll-behavior: none;
 }
+
+/* durante lo swipe la foto esce dal riquadro: niente barre di scorrimento orizzontali */
+.ql-content {
+  overflow-x: hidden !important;
+}

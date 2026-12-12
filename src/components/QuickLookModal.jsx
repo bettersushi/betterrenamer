@@ -171,7 +171,9 @@ function FilePreview({ file, token, loop = false, onLoopChange, big = false, swi
   }
 
   const applyScale = (scale, mode, animationTime = 200) => {
-    const clamped = Math.min(ZOOM_MAX / 100, Math.max(ZOOM_MIN / 100, scale))
+    // il minimo non deve impedire l'Adatta: su telefono le foto grandi stanno sotto il 25%
+    const minS = Math.min(ZOOM_MIN / 100, computeFitScale())
+    const clamped = Math.min(ZOOM_MAX / 100, Math.max(minS, scale))
     setFitMode(mode)
     transformRef.current?.centerView(clamped, animationTime)
   }
@@ -365,7 +367,7 @@ function FilePreview({ file, token, loop = false, onLoopChange, big = false, swi
         key={file.id}
         ref={transformRef}
         initialScale={1}
-        minScale={ZOOM_MIN / 100}
+        minScale={naturalSize ? Math.min(ZOOM_MIN / 100, computeFitScale()) : ZOOM_MIN / 100}
         maxScale={ZOOM_MAX / 100}
         centerOnInit
         limitToBounds
@@ -668,14 +670,27 @@ export default function QuickLookModal({ files, auth, onClose, onPrev, onNext, c
             onTouchMoveCapture={onSwipeMove}
             onTouchEndCapture={onSwipeEnd}
             onTouchCancelCapture={() => { swipeRef.current = null; setSwipeDrag(null) }}
+            // giù per chiudere: si muove tutto il riquadro
             style={{
-              transform: swipeDrag
-                ? `translate(${swipeDrag.dx}px, ${swipeDrag.dy}px) scale(${swipeDrag.axis === 'y' ? 1 - Math.min(swipeDrag.dy, 400) / 2000 : 1})`
-                : slide ? `translateX(${slide.x}px)` : 'none',
-              transition: swipeDrag || (slide && !slide.anim) ? 'none' : slide ? 'transform 0.17s ease-in' : 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)',
+              transform: swipeDrag?.axis === 'y'
+                ? `translateY(${swipeDrag.dy}px) scale(${1 - Math.min(swipeDrag.dy, 400) / 2000})`
+                : 'none',
+              transition: swipeDrag?.axis === 'y' ? 'none' : 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)',
             }}
           >
-            <FilePreview file={activeFile} token={token} loop={videoLoop} onLoopChange={setVideoLoop} big={isBig} swipeGateRef={swipeGateRef} />
+            {/* sinistra/destra e carosello: si muove solo la foto/video, il riquadro grigio resta fermo */}
+            <div
+              className="ql-slide"
+              style={{
+                width: '100%',
+                transform: swipeDrag?.axis === 'x'
+                  ? `translateX(${swipeDrag.dx}px)`
+                  : slide ? `translateX(${slide.x}px)` : 'none',
+                transition: swipeDrag?.axis === 'x' || (slide && !slide.anim) ? 'none' : slide ? 'transform 0.17s ease-in' : 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)',
+              }}
+            >
+              <FilePreview file={activeFile} token={token} loop={videoLoop} onLoopChange={setVideoLoop} big={isBig} swipeGateRef={swipeGateRef} />
+            </div>
             {(hasActions || activeIsZoomable) && (
               <div className="ql-actions" onClick={e => e.stopPropagation()}>
                 {activeIsZoomable && (
