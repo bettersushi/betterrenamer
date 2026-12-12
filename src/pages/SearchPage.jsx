@@ -1341,10 +1341,16 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   const [bulkFolderRename, setBulkFolderRename] = useState(null) // array di cartelle
   const handleBulkFolderRename = useCallback(async (changes) => {
     const done = new Map(), errors = []
-    for (const { folder, to } of changes) {
-      try { await renameFile(auth.accessToken, folder.id, to); done.set(folder.id, to) }
-      catch { errors.push(folder.name) }
+    // 6 alla volta: molto più veloce di una per volta, senza superare i limiti di Drive
+    const queue = [...changes]
+    const worker = async () => {
+      while (queue.length) {
+        const { folder, to } = queue.shift()
+        try { await renameFile(auth.accessToken, folder.id, to); done.set(folder.id, to) }
+        catch { errors.push(folder.name) }
+      }
     }
+    await Promise.all(Array.from({ length: Math.min(6, changes.length) }, worker))
     const apply = x => (done.has(x.id) ? { ...x, name: done.get(x.id) } : x)
     setCurrentSubfolders(sf => sf.map(apply))
     setTreeChildren(t => { const c = { ...t }; Object.keys(c).forEach(k => { c[k] = c[k].map(apply) }); return c })
