@@ -1090,12 +1090,15 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   const handleCreateFolder = useCallback((parentId, parentName) => {
     setNewFolderDialog({ parentId, parentName })
   }, [])
-  // Scorciatoie da tastiera: Shift+F (come in Google Drive) o Alt/Option+N → Nuova cartella qui.
-  // Ctrl/Cmd+N non si può usare: il browser lo riserva a "Nuova finestra".
+  // Scorciatoie da tastiera → Nuova cartella qui: Ctrl+N (sul Mac il tasto Control è libero;
+  // Cmd+N resta al browser per "Nuova finestra"), Shift+F (come in Google Drive), Alt/Option+N.
   useEffect(() => {
     const onKey = e => {
-      if (e.repeat || e.ctrlKey || e.metaKey) return
-      const isNew = (e.shiftKey && !e.altKey && e.code === 'KeyF') || (e.altKey && !e.shiftKey && e.code === 'KeyN')
+      if (e.repeat || e.metaKey) return
+      const isNew =
+        (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyN') ||
+        (!e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyF') ||
+        (!e.ctrlKey && e.altKey && !e.shiftKey && e.code === 'KeyN')
       if (!isNew) return
       const t = e.target
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
@@ -2336,7 +2339,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                     variants={slideFadeItem}
                     type="button"
                     className="subfolder-add"
-                    title="Nuova cartella qui (Shift+F)"
+                    title="Nuova cartella qui (Ctrl+N)"
                     aria-label="Nuova cartella qui"
                     onClick={() => handleCreateFolder(activeFolderId, activeFolderName)}
                   >
