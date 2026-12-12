@@ -641,7 +641,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 0 34px 0 12px;
+  padding: 0 68px 0 12px; /* spazio per occhio + menu */
   border-radius: 8px;
   border: 1px solid var(--border);
   background: color-mix(in srgb, var(--border) 30%, transparent);
@@ -1605,8 +1605,9 @@
 .subfolder-split {
   position: relative;
   flex-shrink: 0;
-  height: 14px;
-  margin: 2px 0;
+  height: 8px; /* impugnatura 6px + 1px sopra e sotto */
+  margin: 0;
+  z-index: 2;
   cursor: row-resize;
   touch-action: none;
   display: flex;
@@ -1637,8 +1638,56 @@
   background: var(--primary);
   width: 56px;
 }
+.subfolder-split::after {
+  /* area di presa invisibile più alta della maniglia, senza occupare spazio */
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -6px;
+  bottom: -6px;
+}
 @media (hover: none) {
-  .subfolder-split {
-    height: 22px; /* area di presa più alta per il dito */
+  .subfolder-split::after {
+    top: -12px;
+    bottom: -12px;
+  }
+}
+
+/* Cartelle: occhio (anteprime) + menu (≡) affiancati sul lato destro, larghi uguali */
+.subfolder-grid-item .subfolder-preview-trigger {
+  right: 34px;
+  cursor: pointer;
+}
+.subfolder-menu-trigger {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-left: 1px solid transparent;
+  cursor: pointer;
+  color: var(--text-secondary);
+  opacity: 0;
+  transition: opacity 0.15s, background 0.15s, border-color 0.15s;
+  border-radius: 0 8px 8px 0;
+}
+.subfolder-grid-item:hover .subfolder-menu-trigger {
+  opacity: 0.6;
+  border-left-color: var(--border);
+}
+.subfolder-menu-trigger:hover {
+  opacity: 1 !important;
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+/* Touch: niente hover affidabile → occhio e menu sempre visibili (tenui) */
+@media (hover: none) {
+  .subfolder-grid-item .subfolder-preview-trigger,
+  .subfolder-menu-trigger {
+    opacity: 0.6;
+    border-left-color: var(--border);
   }
 }

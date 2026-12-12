@@ -33,6 +33,7 @@ import BatchOpsModal from '../components/BatchOpsModal'
 import GifConvertModal from '../components/GifConvertModal'
 import VideoThumbPickerModal from '../components/VideoThumbPickerModal'
 import FloatingBulkBar from '../components/FloatingBulkBar'
+import FolderPreviewModal from '../components/FolderPreviewModal'
 import { isMp4 } from '../videoToGif'
 import { needsVideoThumbnail, isVideo } from '../videoThumbnail'
 import RulesModal from '../components/RulesModal'
@@ -470,6 +471,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   const mobileSearchInputRef = useRef(null)
   const drawerTouchX = useRef(null)
   const headerSwipeX = useRef(null)
+  const [folderPreview, setFolderPreview] = useState(null) // cartella mostrata nel modale anteprime (tasto occhio)
   // Altezza regolabile della zona sottocartelle (maniglia tra cartelle e file), min 126px a testa
   const SUBFOLDER_MIN = 126
   const [subfolderMax, setSubfolderMax] = useState(() => {
@@ -484,7 +486,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
     if (!box || !area) return
     e.preventDefault()
     try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* puntatore non catturabile: si va avanti senza */ }
-    const handleH = e.currentTarget.getBoundingClientRect().height + 4 // + margini verticali della maniglia
+    const handleH = e.currentTarget.getBoundingClientRect().height
     subfolderDrag.current = { y: e.clientY, h: box.getBoundingClientRect().height, areaH: area.getBoundingClientRect().height, handleH }
   }
   const onSplitMove = (e) => {
@@ -2099,13 +2101,33 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                         <span>{f.name}</span>
                         <div
                           className="subfolder-preview-trigger"
-                          onClick={e => { e.stopPropagation(); setFolderTooltipMode(m => m === 'grid' ? 'list' : 'grid') }}
+                          title="Anteprime"
+                          onClick={e => {
+                            e.stopPropagation()
+                            activeFolderRef.current = null
+                            clearTimeout(folderHoverTimer.current)
+                            setFolderTooltip(null)
+                            setFolderPreview(f)
+                          }}
                           onMouseDown={e => e.stopPropagation()}
                           onMouseEnter={e => handleFolderGridEnter(e, f)}
                           onMouseMove={handleFolderGridMove}
                           onMouseLeave={handleFolderGridLeave}
                         >
                           <IconEye />
+                        </div>
+                        <div
+                          className="subfolder-menu-trigger"
+                          title="Altre azioni"
+                          onClick={e => {
+                            e.stopPropagation()
+                            setFolderTooltip(null)
+                            const r = e.currentTarget.getBoundingClientRect()
+                            setFolderContextMenu({ folder: f, x: r.left, y: r.bottom + 4 })
+                          }}
+                          onMouseDown={e => e.stopPropagation()}
+                        >
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="5" y1="7" x2="19" y2="7"/><line x1="5" y1="12" x2="19" y2="12"/><line x1="5" y1="17" x2="19" y2="17"/></svg>
                         </div>
                       </>
                     )}
@@ -2558,6 +2580,15 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
           title={`Sposta ${selectedIds.size} foto in...`}
           onClose={() => setBulkMoveActive(false)}
           onConfirm={(folder) => handleBulkMove(folder)}
+        />
+      )}
+
+      {folderPreview && (
+        <FolderPreviewModal
+          folder={folderPreview}
+          accessToken={auth.accessToken}
+          onClose={() => setFolderPreview(null)}
+          onOpenFolder={f => selectFolder(f.id, f.name)}
         />
       )}
 

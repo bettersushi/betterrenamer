@@ -1,0 +1,66 @@
+import { useEffect, useState } from 'react'
+import { fetchFolderTooltipItems } from '../drive'
+import './FolderPreviewModal.css'
+
+// Anteprime del contenuto di una cartella, al centro dello schermo su 3 colonne.
+// Aperto dal tasto "occhio" delle cartelle (sostituisce il tooltip in hover su touch).
+const LIMIT = 60
+
+export default function FolderPreviewModal({ folder, accessToken, onClose, onOpenFolder }) {
+  const [items, setItems] = useState(null)
+  const [error, setError] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    fetchFolderTooltipItems(accessToken, folder.id, LIMIT)
+      .then(r => { if (!cancelled) setItems(r) })
+      .catch(() => { if (!cancelled) setError(true) })
+    return () => { cancelled = true }
+  }, [accessToken, folder.id])
+
+  useEffect(() => {
+    const onKey = e => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  const sharp = url => url ? url.replace(/=s\d+$/, '=s400') : url
+
+  return (
+    <div className="fpm-overlay" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="fpm-panel" role="dialog" aria-label={`Anteprime di ${folder.name}`}>
+        <div className="fpm-head">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill={folder.folderColorRgb || '#f59e0b'} stroke="none"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
+          <div className="fpm-title">
+            <span className="fpm-name">{folder.name}</span>
+            <span className="fpm-count">
+              {items === null && !error ? 'Caricamento…' : error ? 'Impossibile caricare le anteprime' : `${items.length}${items.length === LIMIT ? '+' : ''} file`}
+            </span>
+          </div>
+          <button className="fpm-open" onClick={() => { onClose(); onOpenFolder(folder) }}>Apri cartella</button>
+          <button className="fpm-close" onClick={onClose} aria-label="Chiudi">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <div className="fpm-body">
+          {items === null && !error && (
+            <div className="fpm-grid">{Array.from({ length: 9 }, (_, i) => <div key={i} className="fpm-cell skeleton" />)}</div>
+          )}
+          {items && items.length === 0 && <div className="fpm-empty">Nessun file in questa cartella</div>}
+          {items && items.length > 0 && (
+            <div className="fpm-grid">
+              {items.map(it => (
+                <div key={it.id || it.name} className="fpm-cell" title={it.name}>
+                  {it.thumb
+                    ? <img src={sharp(it.thumb)} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                    : <div className="fpm-noimg">{(it.name.split('.').pop() || '').toUpperCase()}</div>}
+                  <span className="fpm-cell-name">{it.name}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
