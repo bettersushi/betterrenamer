@@ -1803,3 +1803,27 @@
     min-height: 50px;
   }
 }
+
+/* ── Percorso stile MS-DOS ── */
+.mobile-breadcrumbs .mobile-crumb {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, 'Courier New', monospace;
+  letter-spacing: -0.2px;
+}
+.crumb-cursor {
+  display: inline-block;
+  width: 0.55em;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  background: var(--primary);
+  border-radius: 1px;
+  flex-shrink: 0;
+}
+.crumb-cursor.blink {
+  animation: crumbBlink 0.5s steps(1, end) 3 forwards;
+}
+@keyframes crumbBlink {
+  0% { opacity: 1; }
+  50% { opacity: 0; }
+  100% { opacity: 0; }
+}

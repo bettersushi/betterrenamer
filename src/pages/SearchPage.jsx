@@ -1542,6 +1542,35 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
     return () => cancelAnimationFrame(raf)
   }, [breadcrumbPath, isMobile, activeFolderName, updateCrumbFade])
 
+  // Percorso "digitato" stile MS-DOS: a ogni cambio cartella le lettere compaiono una alla volta
+  // dietro un cursore a blocco, che a fine percorso lampeggia 3 volte e sparisce.
+  const crumbList = breadcrumbPath || [{ id: activeFolderId, name: activeFolderName }]
+  const crumbTotal = crumbList.reduce((n, c) => n + (c.name || '').length, 0)
+  const crumbTotalRef = useRef(crumbTotal)
+  crumbTotalRef.current = crumbTotal
+  const [crumbTyped, setCrumbTyped] = useState(Infinity)
+  const [crumbCursor, setCrumbCursor] = useState(null) // 'typing' | 'blink' | null
+  useEffect(() => {
+    if (!activeFolderId) return
+    let typed = 0
+    setCrumbTyped(0)
+    setCrumbCursor('typing')
+    let blinkT
+    const iv = setInterval(() => {
+      const total = crumbTotalRef.current
+      typed += Math.max(1, Math.ceil(total / 30)) // al massimo ~0,6 s anche su percorsi lunghi
+      if (typed >= total) {
+        clearInterval(iv)
+        setCrumbTyped(Infinity)
+        setCrumbCursor('blink')
+        blinkT = setTimeout(() => setCrumbCursor(null), 1500) // 3 lampeggi da 0,5 s
+      } else setCrumbTyped(typed)
+      const el = breadcrumbRowRef.current
+      if (el) el.scrollLeft = el.scrollWidth
+    }, 20)
+    return () => { clearInterval(iv); clearTimeout(blinkT) }
+  }, [activeFolderId])
+
   const goToHistoryEntry = (entry) => {
     if (entry.snapshot) restoreState(entry.snapshot)
     else if (entry.type === 'folder') selectFolder(entry.folderId, entry.label)
@@ -1563,8 +1592,13 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
       ref={breadcrumbRowRef}
       onScroll={updateCrumbFade}
     >
-      {(breadcrumbPath || [{ id: activeFolderId, name: activeFolderName }]).map((c, i, arr) => {
+      {crumbList.map((c, i, arr) => {
         const last = i === arr.length - 1
+        const offset = arr.slice(0, i).reduce((n, x) => n + (x.name || '').length, 0)
+        const len = (c.name || '').length
+        const shown = Math.max(0, Math.min(len, crumbTyped - offset))
+        if (i > 0 && shown === 0 && crumbTyped !== Infinity) return null
+        const cursorHere = crumbCursor && (crumbCursor === 'blink' ? last : (crumbTyped - offset <= len || last))
         return (
           <span key={c.id || i} className="mobile-crumb-wrap">
             {i > 0 && <span className="mobile-crumb-sep">›</span>}
@@ -1577,8 +1611,9 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
               {i === 0 && breadcrumbPath && (
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="#f59e0b" stroke="none"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
               )}
-              {c.name}
+              {shown < len ? (c.name || '').slice(0, shown) : c.name}
             </button>
+            {cursorHere && <span className={`crumb-cursor ${crumbCursor}`} aria-hidden="true" />}
           </span>
         )
       })}
@@ -1593,7 +1628,18 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
     <motion.div variants={staggerContainer} initial="hidden" animate="visible" className={`search-page-bg${landHeader ? ' land-header-open' : ''}${landTools ? ' land-tools-open' : ''}`}>
       {isMobile && (
         <>
-          <button className="land-fab land-fab-logo" onClick={openLandHeader} aria-label="Mostra intestazione" title="Intestazione">
+          <button
+            className="land-fab land-fab-logo"
+            onClick={openLandHeader}
+            // swipe verso destra sul logo → apre la sidebar (come sull'header)
+            onTouchStart={e => { headerSwipeX.current = e.touches[0].clientX }}
+            onTouchEnd={e => {
+              if (headerSwipeX.current != null && e.changedTouches[0].clientX - headerSwipeX.current > 40) setDrawerOpen(true)
+              headerSwipeX.current = null
+            }}
+            aria-label="Mostra intestazione"
+            title="Intestazione"
+          >
             <img src={logoSearchIcon} alt="" />
           </button>
           <button className={`land-fab land-fab-tools${landTools ? ' active' : ''}`} onClick={() => setLandTools(v => !v)} aria-label={landTools ? 'Nascondi strumenti' : 'Mostra strumenti'} title="Strumenti">
