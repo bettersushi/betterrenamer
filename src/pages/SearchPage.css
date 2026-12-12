@@ -1954,3 +1954,25 @@
   .tree-preview-trigger { display: none; }
   .tree-node:hover { padding-right: 10px; }
 }
+
+/* Tasto "+" in fondo alle cartelle: quadrato, alto come una cartella, stesso stile */
+.subfolder-add {
+  justify-self: start;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--border) 30%, var(--bg));
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background 0.1s, color 0.1s, border-color 0.15s;
+}
+.subfolder-add:hover {
+  transform: none;
+  background: color-mix(in srgb, var(--border) 60%, var(--bg));
+  color: var(--text-primary);
+}
