@@ -23,7 +23,10 @@ import { useSimilarity } from '../context/SimilarityContext'
 import { useSearchState } from '../context/SearchStateContext'
 import { useRenameQueue } from '../context/RenameQueueContext'
 import { useRenameRules } from '../hooks/useRenameRules'
+import { useIsMobile } from '../hooks/useIsMobile'
 import MacroToolsMenu from '../components/MacroToolsMenu'
+import MobileHeaderMenu from '../components/MobileHeaderMenu'
+import logoSearchIcon from '../assets/logo-bs.svg'
 import BetterRenamerModal from '../components/BetterRenamerModal'
 import CbDot from '../components/CbDot'
 import BatchOpsModal from '../components/BatchOpsModal'
@@ -460,6 +463,14 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   const uploadQueueRef = useRef(uploadQueue)
   const activeFolderIdRef = useRef(activeFolderId)
   const uploadInputRef = useRef(null)
+  // Mobile: sidebar a scomparsa (drawer) e ricerca compatta che si espande sopra la toolbar
+  const isMobile = useIsMobile()
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
+  const mobileSearchInputRef = useRef(null)
+  const drawerTouchX = useRef(null)
+  useEffect(() => { if (!isMobile) { setDrawerOpen(false); setMobileSearchOpen(false) } }, [isMobile])
+  useEffect(() => { if (mobileSearchOpen) mobileSearchInputRef.current?.focus() }, [mobileSearchOpen])
   const [movingFolder, setMovingFolder] = useState(null)
   const [movePhoto, setMovePhoto] = useState(null)
   const [renamePhoto, setRenamePhoto] = useState(null)
@@ -1356,6 +1367,13 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
     </div>
   )
 
+  const handleMacroTool = (key) => {
+    if (key === 'renamer') { setRenameMegaModalFolder(null); setRenameMegaModalFolders(null); setShowRenameMegaModal(true) }
+    else if (key === 'batch') setShowBatchOps(true)
+    else if (key === 'rules') setShowRules(true)
+    else if (key === 'autoThumbs') toggleAutoVideoThumbs()
+  }
+
   // ── Render ───────────────────────────────────────────────────────────────
   const rootFolders = treeChildren['root'] || []
   const showSubfolderSidebar = currentSubfolders.length > 0 && similarTo === null
@@ -1364,14 +1382,31 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   return (
     <motion.div variants={staggerContainer} initial="hidden" animate="visible" className="search-page-bg">
       {/* Header */}
-      <motion.div variants={fadeItem} className="header" style={{ padding: '12px 24px', flexShrink: 0, marginBottom: 0, justifyContent: 'flex-end' }}>
+      <motion.div variants={fadeItem} className="header" style={{ padding: isMobile ? '10px 12px' : '12px 24px', flexShrink: 0, marginBottom: 0, justifyContent: isMobile ? 'space-between' : 'flex-end', gap: 10 }}>
+        {isMobile && (
+          <div className="mobile-header-left">
+            <button className="mobile-menu-btn" onClick={() => setDrawerOpen(true)} title="Cartelle" aria-label="Apri cartelle">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+            </button>
+            <img src={logoSearchIcon} alt="BetterSearch" className="mobile-logo" />
+            <span className="mobile-folder-name" onClick={() => setDrawerOpen(true)}>
+              {globalResults !== null ? 'Risultati ricerca' : (activeFolderName || 'My Drive')}
+            </span>
+          </div>
+        )}
         <div className="header-actions">
-          <MacroToolsMenu onSelect={(key) => {
-            if (key === 'renamer') { setRenameMegaModalFolder(null); setRenameMegaModalFolders(null); setShowRenameMegaModal(true) }
-            else if (key === 'batch') setShowBatchOps(true)
-            else if (key === 'rules') setShowRules(true)
-            else if (key === 'autoThumbs') toggleAutoVideoThumbs()
-          }} autoVideoThumbs={autoVideoThumbs} />
+          {isMobile ? (
+            <MobileHeaderMenu
+              onTool={handleMacroTool}
+              autoVideoThumbs={autoVideoThumbs}
+              isDark={isDark}
+              onToggleTheme={onToggleTheme}
+              colorScheme={colorScheme}
+              onChangeScheme={onChangeScheme}
+              onShowStatus={() => setShowStatus(true)}
+            />
+          ) : <>
+          <MacroToolsMenu onSelect={handleMacroTool} autoVideoThumbs={autoVideoThumbs} />
           <button onClick={onToggleTheme} className="btn-secondary" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 34, height: 34, padding: 0 }} title="Tema">
             {isDark ? <IconSun /> : <IconMoon />}
           </button>
@@ -1379,6 +1414,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
           <button onClick={() => setShowStatus(true)} className="btn-secondary" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 34, height: 34, padding: 0 }} title="Stato sistema">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
           </button>
+          </>}
           <UserMenu email={auth.email} avatarUrl={auth.picture} onLogout={onLogout} />
         </div>
       </motion.div>
@@ -1386,13 +1422,24 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
       {/* Body */}
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden', minHeight: 0 }}>
 
-        {/* Sidebar — tree */}
-        <motion.div variants={fadeItem} className="search-sidebar">
+        {/* Sidebar — tree (su mobile: drawer a scomparsa da sinistra) */}
+        {isMobile && (
+          <div className={`mobile-drawer-backdrop${drawerOpen ? ' open' : ''}`} onClick={() => setDrawerOpen(false)} />
+        )}
+        <motion.div
+          variants={fadeItem}
+          className={`search-sidebar${isMobile ? ' mobile-drawer' : ''}${isMobile && drawerOpen ? ' open' : ''}`}
+          onTouchStart={isMobile ? (e => { drawerTouchX.current = e.touches[0].clientX }) : undefined}
+          onTouchEnd={isMobile ? (e => {
+            if (drawerTouchX.current != null && drawerTouchX.current - e.changedTouches[0].clientX > 60) setDrawerOpen(false)
+            drawerTouchX.current = null
+          }) : undefined}
+        >
           <div className="tree-list">
             {/* Tree root label */}
             <div
               className={`tree-node tree-root${activeFolderId === 'root' ? ' active' : ''}`}
-              onClick={() => selectFolder('root', 'My Drive')}
+              onClick={() => { selectFolder('root', 'My Drive'); if (isMobile) setDrawerOpen(false) }}
             >
               <span className="tree-folder-icon"><IconFolder /></span>
               <span className="tree-label" style={{ fontWeight: 600 }}>My Drive</span>
@@ -1410,7 +1457,8 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                 treeLoading={treeLoading}
                 activeId={activeFolderId}
                 onToggle={handleTreeToggle}
-                onSelect={handleTreeSelect}
+                onSelect={isMobile ? ((f, sib) => { handleTreeSelect(f, sib); setDrawerOpen(false) }) : handleTreeSelect}
+                chevronToggles={isMobile}
                 dragOverFolder={dragOverFolder}
                 setDragOverFolder={setDragOverFolder}
                 onDropPhoto={handleDropOnFolder}
@@ -1432,29 +1480,57 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
         {/* Main */}
         <motion.div variants={fadeItem} className="search-main">
           {/* Search bar + toolbar */}
-          <div className="search-bar-row">
-            <div style={{ position: 'relative', width: '19%', flexShrink: 0 }}>
+          <div className={`search-bar-row${isMobile ? ' mobile' : ''}`}>
+            {isMobile && !mobileSearchOpen && (
+              <button
+                onClick={() => setMobileSearchOpen(true)}
+                className={`thumb-size-btn${globalQuery ? ' active' : ''}`}
+                title="Cerca ovunque in Drive"
+              >
+                <IconSearch />
+              </button>
+            )}
+            <div
+              className={isMobile ? `mobile-search-overlay${mobileSearchOpen ? ' open' : ''}` : undefined}
+              style={isMobile ? undefined : { position: 'relative', width: '19%', flexShrink: 0 }}
+            >
               <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }}>
                 <IconSearch />
               </span>
               <input
+                ref={mobileSearchInputRef}
                 className="search-input"
-                style={{ paddingLeft: '32px', paddingRight: globalQuery ? '32px' : '10px', width: '100%', boxSizing: 'border-box', fontSize: '13px', padding: '7px 10px 7px 32px' }}
+                style={{ paddingLeft: '32px', paddingRight: globalQuery ? '32px' : '10px', width: '100%', boxSizing: 'border-box', fontSize: isMobile ? '16px' : '13px', padding: isMobile ? '9px 36px 9px 32px' : '7px 10px 7px 32px' }}
                 placeholder="Cerca ovunque in Drive..."
                 value={globalQuery}
                 onChange={e => handleGlobalSearch(e.target.value)}
+                onBlur={isMobile ? (() => { if (!globalQuery) setMobileSearchOpen(false) }) : undefined}
+                onKeyDown={isMobile ? (e => { if (e.key === 'Enter' || e.key === 'Escape') { e.currentTarget.blur(); if (!globalQuery || e.key === 'Escape') setMobileSearchOpen(false) } }) : undefined}
               />
-              {globalQuery && (
-                <button onClick={() => { setGlobalQuery(''); setGlobalResults(null) }} style={{ position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', padding: '2px' }}>
+              {(globalQuery || isMobile) && (
+                <button onClick={() => { setGlobalQuery(''); setGlobalResults(null); if (isMobile) setMobileSearchOpen(false) }} style={{ position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', padding: '2px' }}>
                   <IconX />
                 </button>
               )}
             </div>
             <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '3px', flexShrink: 0 }}>
-              <span style={{ fontSize: '12px', color: 'var(--text-muted)', marginRight: 6, whiteSpace: 'nowrap' }}>
+              {!isMobile && <span style={{ fontSize: '12px', color: 'var(--text-muted)', marginRight: 6, whiteSpace: 'nowrap' }}>
                 {loading || globalLoading ? 'Caricamento...' : `${results.length} foto`}
-              </span>
-              {GRID_MODES.map(({ key, icon: Icon, label }) => (
+              </span>}
+              {isMobile && (() => {
+                const i = Math.max(0, GRID_MODES.findIndex(m => m.key === thumbSize))
+                const { icon: Icon, label } = GRID_MODES[i]
+                return (
+                  <button
+                    onClick={() => setThumbSize(GRID_MODES[(i + 1) % GRID_MODES.length].key)}
+                    className="thumb-size-btn"
+                    title={`Vista: ${label} (tocca per cambiare)`}
+                  >
+                    <Icon />
+                  </button>
+                )
+              })()}
+              {!isMobile && GRID_MODES.map(({ key, icon: Icon, label }) => (
                 <div
                   key={key}
                   style={{ position: 'relative' }}
@@ -1492,7 +1568,22 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                 </div>
               ))}
               <div style={{ width: 1, height: 22, background: 'var(--border)', margin: '0 2px', alignSelf: 'center' }} />
-              {thumbSize !== 'list' && (
+              {thumbSize !== 'list' && isMobile && (() => {
+                const SORTS = [['name', 'asc'], ['name', 'desc'], ['modified', 'desc'], ['modified', 'asc']]
+                const i = Math.max(0, SORTS.findIndex(([o, d]) => o === sortOrder && d === sortDir))
+                const isName = sortOrder === 'name'
+                const label = isName ? (sortDir === 'asc' ? 'Nome A→Z' : 'Nome Z→A') : (sortDir === 'desc' ? 'Data: più recenti' : 'Data: più vecchie')
+                return (
+                  <button
+                    onClick={() => { const [o, d] = SORTS[(i + 1) % SORTS.length]; setSortOrder(o); setSortDir(d) }}
+                    className="thumb-size-btn active"
+                    title={`Ordina: ${label} (tocca per cambiare)`}
+                  >
+                    {isName ? <IconSortName /> : <IconSortDate />} {sortDir === 'asc' ? '↑' : '↓'}
+                  </button>
+                )
+              })()}
+              {thumbSize !== 'list' && !isMobile && (
                 <>
                   <button
                     onClick={() => {
@@ -1584,6 +1675,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                   <line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/>
                 </svg>
               </button>
+              {!isMobile && <>
               <div style={{ width: 1, height: 22, background: 'var(--border)', margin: '0 6px', alignSelf: 'center' }} />
               <button
                 onClick={openBetterRenamerFromToolbar}
@@ -1597,6 +1689,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                 </svg>
               </button>
               <div style={{ width: 1, height: 22, background: 'var(--border)', margin: '0 6px', alignSelf: 'center' }} />
+              </>}
               <input
                 ref={uploadInputRef}
                 type="file"
@@ -1605,7 +1698,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                 style={{ display: 'none' }}
                 onChange={e => { enqueueUploads(e.target.files); e.target.value = '' }}
               />
-              <button
+              {!isMobile && <button
                 onClick={() => uploadInputRef.current?.click()}
                 className="thumb-size-btn"
                 title="Carica file"
@@ -1614,7 +1707,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
                 </svg>
-              </button>
+              </button>}
               {checkedTreeFolders.size > 0 && (
                 <span style={{ fontSize: 11, color: 'var(--primary)', fontWeight: 600, marginLeft: 2, whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 4 }}>
                   {checkedTreeFolders.size} cartell{checkedTreeFolders.size === 1 ? 'a' : 'e'} sel.
@@ -2262,6 +2355,23 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
         />
       )}
 
+      {/* Mobile: Carica + Better Renamer come pulsanti tondi floating in basso a destra */}
+      {isMobile && !selectionMode && !renameMode && !drawerOpen && !mobileSearchOpen && (
+        <div className="mobile-fabs">
+          <button className="mobile-fab upload" onClick={() => uploadInputRef.current?.click()} title="Carica file" aria-label="Carica file">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+          </button>
+          <button className="mobile-fab renamer" onClick={openBetterRenamerFromToolbar} title="Better Renamer" aria-label="Better Renamer">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M15 4V2m0 18v-2M8 12H2m18 0h-2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+          </button>
+        </div>
+      )}
+
       {/* Bulk action bar — toolbar verticale floating a destra (non finisce sotto la coda) */}
       {selectionMode && selectedIds.size > 0 && (
         <FloatingBulkBar areaSelector=".content-area">
@@ -2543,7 +2653,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
 }
 
 // Recursive tree node with full tree state passed as props
-function TreeNodeFull({ folder, depth, siblingIds = [], treeExpanded, treeChildren, treeLoading, activeId, onToggle, onSelect, dragOverFolder, setDragOverFolder, onDropPhoto, onContextMenu, checkedTreeFolders, onToggleCheck, onFolderEnter, onFolderMove, onFolderLeave }) {
+function TreeNodeFull({ folder, depth, siblingIds = [], treeExpanded, treeChildren, treeLoading, activeId, onToggle, onSelect, dragOverFolder, setDragOverFolder, onDropPhoto, onContextMenu, checkedTreeFolders, onToggleCheck, onFolderEnter, onFolderMove, onFolderLeave, chevronToggles = false }) {
   const expanded = treeExpanded[folder.id]
   const loading = treeLoading[folder.id]
   const children = treeChildren[folder.id]
@@ -2600,7 +2710,8 @@ function TreeNodeFull({ folder, depth, siblingIds = [], treeExpanded, treeChildr
           </span>
         )}
         <span
-          className="tree-chevron"
+          className={`tree-chevron${chevronToggles ? ' tappable' : ''}`}
+          onClick={chevronToggles ? (e => { e.stopPropagation(); if (hasChildren) onToggle(folder, siblingIds) }) : undefined}
           style={{
             transform: expanded ? 'rotate(90deg)' : 'rotate(0deg)',
             opacity: hasChildren ? 1 : 0.2,
@@ -2635,6 +2746,7 @@ function TreeNodeFull({ folder, depth, siblingIds = [], treeExpanded, treeChildr
           onFolderEnter={onFolderEnter}
           onFolderMove={onFolderMove}
           onFolderLeave={onFolderLeave}
+          chevronToggles={chevronToggles}
         />
       ))}
       {/* skeleton while loading children */}

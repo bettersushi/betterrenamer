@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 export const SCHEME_DOTS = { blue: '#7c6fcd', red: '#b85c8a', green: '#4a9e6e' }
-const SCHEME_LABELS = { blue: 'Blu-viola', red: 'Rosso-viola', green: 'Verde' }
+export const SCHEME_LABELS = { blue: 'Blu-viola', red: 'Rosso-viola', green: 'Verde' }
 
 export default function PalettePicker({ colorScheme, onChangeScheme, isDark }) {
   const [open, setOpen] = useState(false)

@@ -1,5 +1,6 @@
 import { useLocation } from 'react-router-dom'
 import logoSearch from '../assets/logo-bs.svg'
+import { useIsMobile } from '../hooks/useIsMobile'
 
 const titleStyle = { fontSize: '20px', margin: 0, display: 'flex', alignItems: 'center', gap: '8px', whiteSpace: 'nowrap' }
 
@@ -7,7 +8,9 @@ const titleStyle = { fontSize: '20px', margin: 0, display: 'flex', alignItems: '
 // vive dentro BetterRenamerModal aperta da Search. Il brand qui è quindi fisso.
 export default function AppHeaderBrand() {
   const location = useLocation()
-  if (location.pathname !== '/search') return null
+  const isMobile = useIsMobile()
+  // Su mobile l'header mostra ☰ + nome cartella al suo posto
+  if (location.pathname !== '/search' || isMobile) return null
 
   return (
     <div style={{ position: 'fixed', top: 12, left: 24, zIndex: 20, display: 'flex', alignItems: 'center' }}>
