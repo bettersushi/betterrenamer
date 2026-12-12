@@ -1104,6 +1104,28 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
     clearTimeout(hintTimer.current)
     hintTimer.current = setTimeout(() => setShortcutHint(null), 2600)
   }, [])
+  // Ricerca inversa con Google Lens: il server crea un link pubblico temporaneo (5 min)
+  // alla foto e Lens si apre in una finestrella sopra BR. La finestra si apre SUBITO
+  // (al click), altrimenti il browser la blocca come popup.
+  const openLens = useCallback(async (photo) => {
+    const w = window.open('', 'br-lens', 'popup,width=1100,height=820')
+    if (w) w.document.write('<title>Google Lens</title><body style="font:14px system-ui;color:#888;display:grid;place-items:center;height:100vh;margin:0">Preparo la ricerca…</body>')
+    try {
+      const r = await fetch('/api/lens-link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fileId: photo.id, accessToken: auth.accessToken }),
+      })
+      const data = await r.json().catch(() => ({}))
+      if (!r.ok || !data.url) throw new Error(data.error || 'Ricerca non disponibile')
+      const lensUrl = `https://lens.google.com/uploadbyurl?url=${encodeURIComponent(data.url)}`
+      if (w && !w.closed) w.location.href = lensUrl
+      else window.open(lensUrl, '_blank', 'noopener')
+    } catch (e) {
+      if (w && !w.closed) w.close()
+      showHint(`Google Lens: ${e.message}`)
+    }
+  }, [auth.accessToken, showHint])
   const shortcutsRef = useRef(null)
   shortcutsRef.current = () => {
     const here = [activeFolderId || 'root', activeFolderId && activeFolderId !== 'root' ? activeFolderName : 'My Drive']
@@ -2702,6 +2724,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
             onQuickLook: (idx) => setSlideshowIdx(idx),
             onSimilarity: handleSimilarity,
             onScopeSearch: setScopePickerPhoto,
+            onLens: openLens,
             onRename: (photo) => setRenamePhoto(photo),
             onDuplicate: handleDuplicate,
             onDownload: handleDownload,

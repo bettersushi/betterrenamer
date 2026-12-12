@@ -17,6 +17,7 @@ import exchangeToken from './api/exchange-token.js'
 import proxyImage from './api/proxy-image.js'
 import proxyVideo from './api/proxy-video.js'
 import refreshToken from './api/refresh-token.js'
+import { lensLink, lensImage } from './api/lens.js'
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url))
 const DIST = path.join(ROOT, process.env.DIST_DIR || 'dist')
@@ -42,6 +43,9 @@ api.all('/exchange-token', wrap(exchangeToken))
 api.all('/proxy-image', wrap(proxyImage))
 api.all('/proxy-video', wrap(proxyVideo))
 api.all('/refresh-token', wrap(refreshToken))
+// Google Lens: link pubblico temporaneo (5 min, solo in memoria) a una foto di Drive
+api.post('/lens-link', wrap(lensLink))
+api.get('/lens-img/:token', lensImage)
 api.use((req, res) => res.status(404).json({ error: 'Not found' }))
 app.use('/api', api)
 
