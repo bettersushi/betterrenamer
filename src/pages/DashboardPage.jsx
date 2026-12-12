@@ -12,6 +12,7 @@ import UserMenu from '../components/UserMenu'
 import ObliqueDivider from '../components/ObliqueDivider'
 import { useRenameQueue } from '../context/RenameQueueContext'
 import { useRenameRules } from '../hooks/useRenameRules'
+import { canHover } from '../hooks/useIsMobile'
 import { getExt, isVideoFile, baseFolderName, buildLegacyPreview, formatETA, needsMediaMove, buildRenamePreviewForConfig } from '../renameQueueEngine'
 import './DashboardPage.css'
 
@@ -357,7 +358,7 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
   const [folderTooltipMode, setFolderTooltipMode] = useState('list') // 'list' | 'grid'
 
   const handleThumbEnter = (e, file) => {
-    if (!file.thumbnailLink) return
+    if (!file.thumbnailLink || !canHover()) return // niente tooltip a comparsa su touch
     setThumbTooltip({ url: file.thumbnailLink, cx: e.clientX, cy: e.clientY })
   }
   const handleThumbMove = (e) => {
@@ -368,6 +369,7 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
   const folderCursorRef = useRef({ x: 0, y: 0 })
   const activeFolderRef = useRef(null)
   const handleFolderEnter = (e, folder) => {
+    if (!canHover()) return
     folderCursorRef.current = { x: e.clientX, y: e.clientY }
     activeFolderRef.current = folder.id
     clearTimeout(folderHoverTimer.current)

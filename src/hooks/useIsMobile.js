@@ -15,3 +15,9 @@ export function useIsMobile() {
   }, [])
   return isMobile
 }
+
+// true solo con un puntatore vero (mouse/trackpad). Su touch (telefoni, tablet)
+// mouseenter scatta al tap: i tooltip a comparsa in hover vanno disattivati.
+export function canHover() {
+  return typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches
+}

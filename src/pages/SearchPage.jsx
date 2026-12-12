@@ -23,7 +23,7 @@ import { useSimilarity } from '../context/SimilarityContext'
 import { useSearchState } from '../context/SearchStateContext'
 import { useRenameQueue } from '../context/RenameQueueContext'
 import { useRenameRules } from '../hooks/useRenameRules'
-import { useIsMobile } from '../hooks/useIsMobile'
+import { useIsMobile, canHover } from '../hooks/useIsMobile'
 import MacroToolsMenu from '../components/MacroToolsMenu'
 import MobileHeaderMenu from '../components/MobileHeaderMenu'
 import logoSearchIcon from '../assets/logo-bs.svg'
@@ -1157,6 +1157,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   }, [])
 
   const handleFolderGridEnter = useCallback((e, folder) => {
+    if (!canHover()) return // niente tooltip a comparsa su touch
     folderCursorRef.current = { x: e.clientX, y: e.clientY }
     activeFolderRef.current = folder.id
     clearTimeout(folderHoverTimer.current)
@@ -1535,6 +1536,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                   key={key}
                   style={{ position: 'relative' }}
                   onMouseEnter={key === 'list' ? () => {
+                    if (!canHover()) return
                     columnMenuHoverTimer.current = setTimeout(() => setShowColumnMenu(true), 1360)
                   } : undefined}
                   onMouseLeave={key === 'list' ? () => {
