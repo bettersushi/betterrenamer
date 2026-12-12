@@ -247,6 +247,52 @@ export default function GalleryPage({ auth, onTokenRefresh }) {
 
   const lbFile = lightbox != null ? allFiles[lightbox] : null
 
+  // ── Lightbox: gesti touch ── sinistra/destra = successiva/precedente, giù = chiudi.
+  // La GIF segue il dito; in schermo intero con GIF più larga dello schermo, il cambio
+  // scatta solo quando lo scorrimento è già al bordo.
+  const stageRef = useRef(null)
+  const gestureRef = useRef(null)
+  const [drag, setDrag] = useState(null) // { dx, dy, axis }
+  const onLbTouchStart = (e) => {
+    if (e.touches.length !== 1) { gestureRef.current = null; setDrag(null); return }
+    const t = e.touches[0]
+    const st = stageRef.current
+    const scrollable = st && st.scrollWidth > st.clientWidth + 2
+    gestureRef.current = {
+      x: t.clientX, y: t.clientY, time: Date.now(), axis: null,
+      canPrev: !scrollable || st.scrollLeft <= 1,
+      canNext: !scrollable || st.scrollLeft + st.clientWidth >= st.scrollWidth - 1,
+      canClose: !st || st.scrollHeight <= st.clientHeight + 2 || st.scrollTop <= 1,
+    }
+  }
+  const onLbTouchMove = (e) => {
+    const g = gestureRef.current
+    if (!g) return
+    if (e.touches.length > 1) { gestureRef.current = null; setDrag(null); return }
+    const t = e.touches[0]
+    const dx = t.clientX - g.x
+    const dy = t.clientY - g.y
+    if (!g.axis && Math.hypot(dx, dy) > 10) g.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+    if (g.axis === 'x' && ((dx < 0 && g.canNext) || (dx > 0 && g.canPrev))) setDrag({ dx, dy: 0, axis: 'x' })
+    else if (g.axis === 'y' && dy > 0 && g.canClose) setDrag({ dx: 0, dy, axis: 'y' })
+  }
+  const onLbTouchEnd = () => {
+    const g = gestureRef.current
+    const d = drag
+    gestureRef.current = null
+    setDrag(null)
+    if (!g || !d) return
+    const fast = Date.now() - g.time < 300
+    if (d.axis === 'x') {
+      const passed = Math.abs(d.dx) > 70 || (fast && Math.abs(d.dx) > 35)
+      if (!passed) return
+      if (d.dx < 0) setLightbox(i => Math.min(allFiles.length - 1, i + 1))
+      else setLightbox(i => Math.max(0, i - 1))
+    } else if (d.axis === 'y' && (d.dy > 110 || (fast && d.dy > 50))) {
+      closeLightbox()
+    }
+  }
+
   return (
     <div className="gallery-page">
       <div className={`gallery-chrome${chrome || !groups ? ' visible' : ''}`}>
@@ -285,8 +331,25 @@ export default function GalleryPage({ auth, onTokenRefresh }) {
       )}
 
       {lbFile && (
-        <div ref={lbRef} className={`gallery-lightbox${full ? ' full' : ''}`} onClick={closeLightbox}>
-          <div className="gallery-lb-stage" onClick={e => e.stopPropagation()}>
+        <div
+          ref={lbRef}
+          className={`gallery-lightbox${full ? ' full' : ''}`}
+          onClick={closeLightbox}
+          onTouchStart={onLbTouchStart}
+          onTouchMove={onLbTouchMove}
+          onTouchEnd={onLbTouchEnd}
+          onTouchCancel={() => { gestureRef.current = null; setDrag(null) }}
+          style={drag?.axis === 'y' ? { background: `rgba(0,0,0,${0.92 * Math.max(0.25, 1 - drag.dy / 400)})` } : undefined}
+        >
+          <div
+            ref={stageRef}
+            className="gallery-lb-stage"
+            onClick={e => e.stopPropagation()}
+            style={{
+              transform: drag ? `translate(${drag.dx}px, ${drag.dy}px) scale(${drag.axis === 'y' ? 1 - Math.min(drag.dy, 400) / 2000 : 1})` : 'none',
+              transition: drag ? 'none' : 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)',
+            }}
+          >
             {srcs[lbFile.id] && srcs[lbFile.id] !== 'error'
               ? <img src={srcs[lbFile.id]} alt={lbFile.name} onDoubleClick={toggleFull} title="Doppio clic o F: schermo intero" />
               : srcs[lbFile.id] === 'error' ? <div className="gallery-lb-msg">Impossibile caricare la GIF</div>
