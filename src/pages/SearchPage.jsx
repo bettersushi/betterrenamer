@@ -36,7 +36,7 @@ import VideoThumbPickerModal from '../components/VideoThumbPickerModal'
 import FloatingBulkBar from '../components/FloatingBulkBar'
 import FolderPreviewModal from '../components/FolderPreviewModal'
 import BrDialog from '../components/BrDialog'
-import { FOLDER_COLORS } from '../driveFolderColors'
+import { useFolderColors, loadFolderColorPalette } from '../driveFolderColors'
 import { isMp4 } from '../videoToGif'
 import { needsVideoThumbnail, isVideo } from '../videoThumbnail'
 import RulesModal from '../components/RulesModal'
@@ -502,6 +502,9 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   const [bulkFolderMoveActive, setBulkFolderMoveActive] = useState(false)
   const [folderColorPop, setFolderColorPop] = useState(null) // { x, y }
   const [newFolderDialog, setNewFolderDialog] = useState(null) // { parentId, parentName }
+  // Palette colori cartella: quella ufficiale di Drive (scaricata una volta)
+  const folderColors = useFolderColors()
+  useEffect(() => { loadFolderColorPalette(auth.accessToken) }, [auth.accessToken])
   // Altezza regolabile della zona sottocartelle (maniglia tra cartelle e file), min 126px a testa
   const SUBFOLDER_MIN = 126
   const [subfolderMax, setSubfolderMax] = useState(() => {
@@ -2938,7 +2941,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
             className="folder-color-pop"
             style={{ top: Math.max(8, Math.min(folderColorPop.y, window.innerHeight - 140)), right: 12 }}
           >
-            {FOLDER_COLORS.map(c => (
+            {folderColors.map(c => (
               <button
                 key={c}
                 className="folder-color-swatch"

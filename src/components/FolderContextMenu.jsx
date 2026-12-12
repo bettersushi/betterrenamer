@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { FOLDER_COLORS } from '../driveFolderColors'
+import { useFolderColors } from '../driveFolderColors'
 
 const IOpen = () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
 const INewFolder = () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
@@ -13,6 +13,7 @@ const IThumb = () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
 const IWand = () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 4V2m0 18v-2M8 12H2m18 0h-2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/><circle cx="12" cy="12" r="3"/></svg>
 
 export default function FolderContextMenu({ folder, x, y, onClose, actions }) {
+  const folderColors = useFolderColors() // palette ufficiale di Drive
   const menuRef = useRef(null)
   const [showColors, setShowColors] = useState(false)
 
@@ -87,7 +88,7 @@ export default function FolderContextMenu({ folder, x, y, onClose, actions }) {
             </button>
             {sep}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 6, padding: '8px 10px' }}>
-              {FOLDER_COLORS.map(hex => (
+              {folderColors.map(hex => (
                 <button
                   key={hex}
                   onClick={() => { onClose(); actions.onColor(folder, hex) }}

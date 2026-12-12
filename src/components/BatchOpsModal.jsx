@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { FOLDER_COLORS } from '../driveFolderColors'
+import { useFolderColors, loadFolderColorPalette } from '../driveFolderColors'
 import { listSubfolders, listFiles } from '../drive'
 import { splitMediaSuffixChain } from '../renameQueueEngine'
 
@@ -94,17 +94,12 @@ export default function BatchOpsModal({ currentFolder, onClose, onAddJob, access
   const [scopes, setScopes] = useState({ colorByKeyword: 'folder', colorAllSubfolders: 'folder', normalizeNames: 'folder', fixNestedMediaFolders: 'folder' })
   const [added, setAdded] = useState({})
   const [kwRules, setKwRules] = useState(DEFAULT_RULES)
-  const [palette, setPalette] = useState(FOLDER_COLORS)
+  const palette = useFolderColors()
   const [fixScan, setFixScan] = useState(null) // null | { loading: true } | { folders: [...], error? }
 
   useEffect(() => {
     if (!accessToken) return
-    fetch('https://www.googleapis.com/drive/v3/about?fields=folderColorPalette', {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    })
-      .then(r => r.json())
-      .then(data => { if (data.folderColorPalette?.length) setPalette(data.folderColorPalette) })
-      .catch(() => {})
+    loadFolderColorPalette(accessToken)
   }, [accessToken])
 
   const setScope = (id, scope) => {
