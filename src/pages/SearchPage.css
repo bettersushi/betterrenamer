@@ -2085,25 +2085,26 @@
 .fmc {
   position: absolute;
   top: 3px;
-  right: 6px;
+  right: 7px;
   display: flex;
   align-items: center;
-  gap: 5px;
-  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  font-size: 8.5px;
+  gap: 4px;
+  font-family: inherit;
+  font-size: 7.5px;
+  font-weight: 600;
   line-height: 1;
-  letter-spacing: -0.02em;
+  letter-spacing: 0;
   color: var(--text-muted);
   opacity: 0.85;
   pointer-events: none;
   font-variant-numeric: tabular-nums;
 }
-.fmc-inline { position: static; font-size: 10px; gap: 7px; }
+.fmc-inline { position: static; font-size: 9.5px; gap: 6px; }
 .fmc-empty { opacity: 0.5; }
 .fmc-item { display: inline-flex; align-items: center; gap: 2px; }
 .fmc svg {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.2;
