@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useRef, useCallback, useEffect } from 'react'
 import { listFiles, listFilesRecursive, getOrCreateFolder, moveFile, renameFile, listSubfolders, patchFileMetadata, trashFile, getFolderInfo, downloadFileBlob, uploadFile, saveBrVideoThumb } from '../drive'
-import { isVideo, extractVideoFrame } from '../videoThumbnail'
+import { isVideo, extractVideoFrame, extractVideoFrameAt, saveFrameNextToVideo, announceSavedFrame } from '../videoThumbnail'
 import { isMp4, isTooLongForGif, gifNameFor, convertMp4ToGif } from '../videoToGif'
 import { saveSession } from '../logs'
 import {
@@ -56,7 +56,7 @@ export function RenameQueueProvider({ auth, onTokenRefresh, children }) {
       // Save only config needed to re-run — no preview/entries to avoid quota issues
       const toSave = queueRef.current
         .filter(j => j.status === 'queued' || j.status === 'pending' || j.status === 'running' || j.status === 'interrupted')
-        .filter(j => j.type !== 'videoToGif' && j.type !== 'videoThumbs') // non ripristinabile: il ripristino rilancia la logica di rename
+        .filter(j => j.type !== 'videoToGif' && j.type !== 'videoThumbs' && j.type !== 'videoFrames') // non ripristinabile: il ripristino rilancia la logica di rename
         .map(j => ({
           id: j.id,
           rootFolderId: j.rootFolderId,
@@ -482,6 +482,40 @@ export function RenameQueueProvider({ auth, onTokenRefresh, children }) {
           ? 'Nessun video senza anteprima'
           : `${ok} anteprime create${failed ? `, ${failed} errori` : ''}`
         updateJob(job.id, { status: 'done', entries: thumbEntries, progress: { current: total, total, currentFile: '', phase } })
+      } else if (job.type === 'videoFrames') {
+        // Estrae un fotogramma (primo o a metà) e lo salva come JPG nella cartella del video. Il video non viene toccato.
+        let token = auth.accessToken
+        const withAuth = async (fn) => {
+          try { return await fn(token) } catch (err) {
+            if (err.status === 401) {
+              const t = await refreshToken()
+              if (t) { token = t; return await fn(token) }
+            }
+            throw err
+          }
+        }
+        const files = (job.files || []).filter(isVideo)
+        const total = files.length
+        const frameEntries = []
+        let ok = 0, failed = 0
+        for (let i = 0; i < files.length; i++) {
+          const f = files[i]
+          updateJob(job.id, { progress: { current: i, total, currentFile: f.name, phase: 'Estraggo fotogramma' } })
+          try {
+            const jpeg = await withAuth(t => extractVideoFrameAt(f, t, job.position))
+            updateJob(job.id, { progress: { current: i, total, currentFile: f.name, phase: 'Salvo JPG' } })
+            const created = await withAuth(t => saveFrameNextToVideo(t, f, jpeg))
+            announceSavedFrame(f.id, created, jpeg)
+            ok++
+            frameEntries.push({ oldName: f.name, newName: created.name, success: true })
+          } catch (err) {
+            failed++
+            frameEntries.push({ oldName: f.name, success: false, error: err.message })
+          }
+          updateJob(job.id, { entries: [...frameEntries], progress: { current: i + 1, total, currentFile: f.name, phase: 'Fotogrammi' } })
+        }
+        const phase = total === 0 ? 'Nessun video' : `${ok} fotogrammi salvati${failed ? `, ${failed} errori` : ''}`
+        updateJob(job.id, { status: 'done', entries: frameEntries, progress: { current: total, total, currentFile: '', phase } })
       }
     } catch (err) {
       if (err.status === 401 && !retried) {
@@ -504,7 +538,7 @@ export function RenameQueueProvider({ auth, onTokenRefresh, children }) {
     while (runningCount.current < MAX_PARALLEL) {
       const next = queueRef.current.find(j => j.status === 'pending')
       if (!next) break
-      if (next.type === 'colorByKeyword' || next.type === 'colorAllSubfolders' || next.type === 'normalizeNames' || next.type === 'fixNestedMediaFolders' || next.type === 'videoToGif' || next.type === 'videoThumbs') {
+      if (next.type === 'colorByKeyword' || next.type === 'colorAllSubfolders' || next.type === 'normalizeNames' || next.type === 'fixNestedMediaFolders' || next.type === 'videoToGif' || next.type === 'videoThumbs' || next.type === 'videoFrames') {
         processBatchOp(next)
       } else {
         processJob(next)

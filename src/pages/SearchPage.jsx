@@ -35,6 +35,7 @@ import CbDot from '../components/CbDot'
 import BatchOpsModal from '../components/BatchOpsModal'
 import GifConvertModal from '../components/GifConvertModal'
 import VideoThumbPickerModal from '../components/VideoThumbPickerModal'
+import VideoFrameModal from '../components/VideoFrameModal'
 import FloatingBulkBar from '../components/FloatingBulkBar'
 import FolderPreviewModal from '../components/FolderPreviewModal'
 import BrDialog from '../components/BrDialog'
@@ -664,6 +665,22 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
     setBrokenThumbs(prev => { if (!prev.has(id)) return prev; const n = new Set(prev); n.delete(id); return n })
     if (appProperties) setAllPhotos(ps => ps.map(p => p.id === id ? { ...p, appProperties } : p))
   }, [setAllPhotos])
+  // Fotogramma salvato come JPG: lo inserisco subito dopo il video, con anteprima locale
+  useEffect(() => {
+    const onFrame = (e) => {
+      const { videoId, file, url } = e.detail
+      setLocalThumbs(t => ({ ...t, [file.id]: url }))
+      setAllPhotos(ps => {
+        const i = ps.findIndex(p => p.id === videoId)
+        if (i < 0 || ps.some(p => p.id === file.id)) return ps
+        const next = [...ps]
+        next.splice(i + 1, 0, file)
+        return next
+      })
+    }
+    window.addEventListener('br:frame-saved', onFrame)
+    return () => window.removeEventListener('br:frame-saved', onFrame)
+  }, [setAllPhotos])
   useEffect(() => {
     const onThumb = (e) => applySavedThumb(e.detail.id, e.detail.url, e.detail.appProperties)
     window.addEventListener('br:video-thumb', onThumb)
@@ -721,6 +738,16 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   }, [])
   const autoThumbAttempted = useRef(new Set())
   const [thumbPickerFile, setThumbPickerFile] = useState(null)
+  // Estrai fotogramma: lista di video (1 = scelta manuale, più = Primo/Metà in coda)
+  const [frameFiles, setFrameFiles] = useState(null)
+  const enqueueVideoFrames = useCallback((files, position) => {
+    enqueueRaw({
+      type: 'videoFrames', status: 'pending', mode: 'Fotogrammi', position, entries: [],
+      rootFolderName: `${files.length === 1 ? files[0].name : `${files.length} video`} · ${position === 'middle' ? 'metà' : 'primo'}`,
+      progress: { current: 0, total: files.length, currentFile: '', phase: '' },
+      files: files.map(f => ({ id: f.id, name: f.name, mimeType: f.mimeType, size: f.size, parents: f.parents, videoMediaMetadata: f.videoMediaMetadata })),
+    })
+  }, [enqueueRaw])
   const enqueueVideoToGif = useCallback((source, settings) => {
     const base = {
       type: 'videoToGif', status: 'pending', mode: 'GIF', settings,
@@ -2910,6 +2937,13 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
             onVideoToGif: (photo) => setGifConvertSource({ files: [photo] }),
             onVideoThumb: isVideo(contextMenu.photo) ? (photo) => setThumbPickerFile(photo) : undefined,
             videoThumbLabel: 'Anteprima video…',
+            onVideoFrame: isVideo(contextMenu.photo) ? (photo) => {
+              const sel = selectedIds.has(photo.id) ? results.filter(p => selectedIds.has(p.id) && isVideo(p)) : []
+              setFrameFiles(sel.length > 1 ? sel : [photo])
+            } : undefined,
+            videoFrameLabel: (selectedIds.has(contextMenu.photo.id) && results.filter(p => selectedIds.has(p.id) && isVideo(p)).length > 1)
+              ? `Estrai fotogramma (${results.filter(p => selectedIds.has(p.id) && isVideo(p)).length} video)…`
+              : 'Estrai fotogramma…',
           }}
         />
       )}
@@ -3383,6 +3417,14 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
           initialFolder={renameMegaModalFolder}
           initialFolders={renameMegaModalFolders}
           onClose={() => { setShowRenameMegaModal(false); setRenameMegaModalFolder(null); setRenameMegaModalFolders(null) }}
+        />
+      )}
+      {frameFiles && (
+        <VideoFrameModal
+          files={frameFiles}
+          auth={auth}
+          onClose={() => setFrameFiles(null)}
+          onEnqueue={(position) => enqueueVideoFrames(frameFiles, position)}
         />
       )}
       {thumbPickerFile && (

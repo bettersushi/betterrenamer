@@ -13,6 +13,7 @@ const IGif = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" s
 const ILens = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><circle cx="12" cy="12" r="3.5"/></svg>
 const IMoveToNew = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><line x1="8" y1="13" x2="15" y2="13"/><polyline points="12.5 10.5 15 13 12.5 15.5"/></svg>
 const IThumb = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+const IFrame = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="7" y1="4" x2="7" y2="20"/><line x1="17" y1="4" x2="17" y2="20"/></svg>
 const ITrash = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
 
 export default function PhotoContextMenu({ photo, idx, x, y, onClose, actions }) {
@@ -32,7 +33,8 @@ export default function PhotoContextMenu({ photo, idx, x, y, onClose, actions })
   const menuW = 210
   const showGif = !!actions.onVideoToGif && isMp4(photo)
   const showThumb = !!actions.onVideoThumb
-  const menuH = 365 + (showGif ? 35 : 0) + (showThumb ? 35 : 0)
+  const showFrame = !!actions.onVideoFrame
+  const menuH = 365 + (showGif ? 35 : 0) + (showThumb ? 35 : 0) + (showFrame ? 35 : 0)
   // Sempre dentro lo schermo (su telefono il menu è largo quasi quanto la viewport)
   const adjustedX = Math.max(8, Math.min(x + menuW > window.innerWidth ? x - menuW : x, window.innerWidth - menuW - 8))
   const adjustedY = Math.max(8, Math.min(y + menuH > window.innerHeight ? y - menuH : y, window.innerHeight - menuH - 8))
@@ -81,6 +83,7 @@ export default function PhotoContextMenu({ photo, idx, x, y, onClose, actions })
       {actions.onMoveToNew && item(IMoveToNew, 'Nuova cartella', () => actions.onMoveToNew(photo))}
       {item(IFolderJump, 'Mostra Cartella', () => actions.onFolderJump(photo))}
       {showGif && item(IGif, 'Converti in GIF…', () => actions.onVideoToGif(photo))}
+      {showFrame && item(IFrame, actions.videoFrameLabel || 'Estrai fotogramma…', () => actions.onVideoFrame(photo))}
       {showThumb && item(IThumb, actions.videoThumbLabel || 'Genera anteprima', () => actions.onVideoThumb(photo))}
       {sep}
       {item(ITrash, 'Elimina', () => actions.onDelete(photo), true)}
