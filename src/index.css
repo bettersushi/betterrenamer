@@ -167,3 +167,46 @@ input:focus, select:focus, textarea:focus {
     user-select: none;
   }
 }
+
+/* ── Pulsanti floating: sfondo a gradiente animato ──
+   Colori calcolati dal --primary del profilo colore (oklch relativo): più scuri e con la tinta
+   spostata, così ogni profilo ha la sua declinazione. Carica = tinte vicine al primary;
+   Better Renamer = tinte calde ruotate di ~70°. Due strati: riflesso fisso + gradiente che scorre. */
+.fab-gradient,
+.rn-fab.primary {
+  --fab-a: var(--primary-dark, var(--primary));
+  --fab-b: color-mix(in srgb, var(--primary) 60%, #000);
+  --fab-c: color-mix(in srgb, var(--primary-dark, var(--primary)) 70%, #000);
+  background:
+    radial-gradient(120% 90% at 28% 12%, rgba(255,255,255,0.22), rgba(255,255,255,0) 55%),
+    linear-gradient(120deg, var(--fab-a), var(--fab-b) 35%, var(--fab-c) 65%, var(--fab-a)) !important;
+  background-size: 100% 100%, 300% 300% !important;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.32), inset 0 0 0 1px rgba(255,255,255,0.12) !important;
+  color: #fff !important;
+  animation: fabGradient 7s ease-in-out infinite alternate;
+}
+.fab-gradient.fab-renamer {
+  --fab-a: color-mix(in srgb, var(--danger) 70%, #000);
+  --fab-b: color-mix(in srgb, var(--danger) 55%, #4c1d95);
+  --fab-c: color-mix(in srgb, var(--danger) 60%, #7c2d12);
+}
+@supports (color: oklch(from red l c h)) {
+  .fab-gradient,
+  .rn-fab.primary {
+    --fab-a: oklch(from var(--primary) calc(l * 0.62) calc(c * 1.1) h);
+    --fab-b: oklch(from var(--primary) calc(l * 0.50) calc(c * 1.25) calc(h - 38));
+    --fab-c: oklch(from var(--primary) calc(l * 0.56) calc(c * 1.15) calc(h + 32));
+  }
+  .fab-gradient.fab-renamer {
+    --fab-a: oklch(from var(--primary) calc(l * 0.60) calc(c * 1.35) calc(h + 70));
+    --fab-b: oklch(from var(--primary) calc(l * 0.48) calc(c * 1.4) calc(h + 105));
+    --fab-c: oklch(from var(--primary) calc(l * 0.54) calc(c * 1.3) calc(h + 40));
+  }
+}
+@keyframes fabGradient {
+  0%   { background-position: 0 0, 0% 50%; }
+  100% { background-position: 0 0, 100% 50%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fab-gradient, .rn-fab.primary { animation: none; }
+}

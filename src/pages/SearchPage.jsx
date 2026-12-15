@@ -3074,15 +3074,15 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
         />
       )}
 
-      {/* Mobile: Carica + Better Renamer come pulsanti tondi floating in basso a destra */}
-      {isMobile && !selectionMode && checkedTreeFolders.size === 0 && !renameMode && !drawerOpen && !mobileSearchOpen && (
+      {/* Carica + Better Renamer come pulsanti tondi floating in basso a destra (mobile e desktop) */}
+      {!selectionMode && checkedTreeFolders.size === 0 && !renameMode && !(isMobile && (drawerOpen || mobileSearchOpen)) && (
         <div className="mobile-fabs">
-          <button className="mobile-fab upload" onClick={() => uploadInputRef.current?.click()} title="Carica file" aria-label="Carica file">
+          <button className="mobile-fab upload fab-gradient" onClick={() => uploadInputRef.current?.click()} title="Carica file" aria-label="Carica file">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
             </svg>
           </button>
-          <button className="mobile-fab renamer" onClick={openBetterRenamerFromToolbar} title="Better Renamer" aria-label="Better Renamer">
+          <button className="mobile-fab renamer fab-gradient fab-renamer" onClick={openBetterRenamerFromToolbar} title="Better Renamer" aria-label="Better Renamer">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
               <path d="M15 4V2m0 18v-2M8 12H2m18 0h-2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
               <circle cx="12" cy="12" r="3"/>

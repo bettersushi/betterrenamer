@@ -1329,6 +1329,11 @@
 .mobile-fab.renamer {
   background: var(--danger);
 }
+@media (hover: hover) {
+  .mobile-fabs { right: 24px; bottom: 24px; }
+  .mobile-fab { width: 52px; height: 52px; transition: transform 0.15s ease, filter 0.15s ease; }
+  .mobile-fab:hover { transform: translateY(-2px); filter: brightness(1.12); }
+}
 
 .mobile-logo {
   height: 26px;
