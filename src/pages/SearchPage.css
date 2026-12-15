@@ -2140,3 +2140,9 @@
 @media (hover: none) {
   .subfolder-grid .fmc { right: 74px; z-index: 3; }
 }
+/* Griglia: foto sopra, video+GIF sotto, a 6px l'uno dall'altro, allineati a destra */
+.fmc:not(.fmc-inline) {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
