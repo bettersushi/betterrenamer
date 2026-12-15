@@ -14,6 +14,9 @@ export default function FolderPreviewModal({ folder, accessToken, onClose, onOpe
   const [error, setError] = useState(false)
   const [viewer, setViewer] = useState(null) // indice (nella lista dei file visualizzabili) aperto a tutto schermo
   const [shown, setShown] = useState(BATCH)
+  // Nomi dei file sopra le miniature: attivabili/disattivabili, la scelta resta salvata
+  const [showNames, setShowNames] = useState(() => localStorage.getItem('br_fpm_names') !== '0')
+  const toggleNames = () => setShowNames(v => { localStorage.setItem('br_fpm_names', v ? '0' : '1'); return !v })
   const bodyRef = useRef(null)
   const sentinelRef = useRef(null)
 
@@ -112,7 +115,32 @@ export default function FolderPreviewModal({ folder, accessToken, onClose, onOpe
               {items === null && !error ? 'Caricamento…' : error ? 'Impossibile caricare le anteprime' : `${items.length} file`}
             </span>
           </div>
-          <button className="fpm-open" onClick={() => { onClose(); onOpenFolder(folder) }}>Apri cartella</button>
+          <button
+            className={`fpm-icon-btn${showNames ? ' active' : ''}`}
+            onClick={toggleNames}
+            title={showNames ? 'Nascondi i nomi dei file' : 'Mostra i nomi dei file'}
+            aria-label={showNames ? 'Nascondi i nomi dei file' : 'Mostra i nomi dei file'}
+            aria-pressed={showNames}
+          >
+            {/* "Aa" con riga sotto = nomi in sovraimpressione */}
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="3 16 7 6 11 16" /><line x1="4.5" y1="12.5" x2="9.5" y2="12.5" />
+              <path d="M17.5 16v-4.2a2.3 2.3 0 0 0-4.3-1.1" /><path d="M17.5 13.4h-2.2a1.6 1.6 0 1 0 0 3.2c1.2 0 2.2-.8 2.2-2" />
+              <line x1="3" y1="20" x2="21" y2="20" />
+              {!showNames && <line x1="4" y1="3" x2="20" y2="21" />}
+            </svg>
+          </button>
+          <button
+            className="fpm-icon-btn"
+            onClick={() => { onClose(); onOpenFolder(folder) }}
+            title="Apri cartella"
+            aria-label="Apri cartella"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
+              <polyline points="10 10 14 13 10 16" />
+            </svg>
+          </button>
           <button className="fpm-close" onClick={onClose} aria-label="Chiudi">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
@@ -134,7 +162,7 @@ export default function FolderPreviewModal({ folder, accessToken, onClose, onOpe
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
                     </span>
                   )}
-                  <span className="fpm-cell-name">{it.name}</span>
+                  {showNames && <span className="fpm-cell-name">{it.name}</span>}
                 </div>
               ))}
               {hasMore && Array.from({ length: Math.min(3, items.length - shown) }, (_, i) => (
