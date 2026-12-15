@@ -2113,5 +2113,16 @@
   flex-shrink: 0;
 }
 .fmc-inline svg { width: 10px; height: 10px; }
-/* quando compaiono occhio e menu (hover) il conteggio si toglie di mezzo */
-.subfolder-grid .subfolder-grid-item:hover .fmc { opacity: 0; }
+/* Con il mouse: visibili solo attorno al cursore (alone a ovale, --fmc-o calcolato in JS).
+   Su touch restano sempre visibili. */
+@media (hover: hover) {
+  .subfolder-grid .fmc {
+    opacity: calc(var(--fmc-o, 0) * 0.9);
+    transition: opacity 0.18s ease;
+  }
+  /* sulla cartella sotto il mouse occhio e menu occupano il lato destro: i numeri si spostano a sinistra */
+  .subfolder-grid .subfolder-grid-item:hover .fmc {
+    right: 74px;
+    z-index: 3;
+  }
+}

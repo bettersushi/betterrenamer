@@ -617,6 +617,31 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
     subfolderDrag.current = null
     commitSplit()
   }
+  // Conteggi foto/video sulle cartelle (desktop): compaiono attorno al cursore con un alone
+  // a ovale orizzontale — pieni sulla cartella sotto il mouse, più tenui allontanandosi.
+  // Scritto direttamente sul DOM (--fmc-o per card), una volta per fotogramma.
+  const fmcPos = useRef(null)
+  const fmcRaf = useRef(0)
+  const paintFmcGlow = () => {
+    fmcRaf.current = 0
+    const box = subfolderRef.current
+    if (!box) return
+    const p = fmcPos.current
+    const RX = 560, RY = 95 // raggi dell'ovale in px (le colonne sono più distanti delle righe)
+    box.querySelectorAll('[data-folder-id]').forEach(el => {
+      let o = 0
+      if (p) {
+        const r = el.getBoundingClientRect()
+        const d = Math.hypot((r.left + r.width / 2 - p.x) / RX, (r.top + r.height / 2 - p.y) / RY)
+        o = Math.max(0, Math.min(1, 1.2 - d))
+        o = o * o * (3 - 2 * o) // sfumatura morbida
+      }
+      el.style.setProperty('--fmc-o', o.toFixed(3))
+    })
+  }
+  const scheduleFmcGlow = () => { if (!fmcRaf.current) fmcRaf.current = requestAnimationFrame(paintFmcGlow) }
+  const onFolderAreaHover = (e) => { fmcPos.current = { x: e.clientX, y: e.clientY }; scheduleFmcGlow() }
+  const onFolderAreaLeave = () => { fmcPos.current = null; scheduleFmcGlow() }
   const resetSplit = () => { setSubfolderMax(null); localStorage.removeItem('br_subfolder_height') }
   // Touch: due dita su/giù sulla zona cartelle o sulla griglia foto spostano il divisore,
   // come trascinare la maniglia (su = cartelle più basse, foto più alte; giù = il contrario)
@@ -2513,6 +2538,9 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                 className={thumbSize === 'list' ? 'subfolder-list' : 'subfolder-grid'}
                 style={{ maxHeight: subfolderMax != null ? subfolderMax : '33vh', overflowY: 'auto', flexShrink: 0, position: 'relative' }}
                 onMouseDown={thumbSize !== 'list' && !isMobile ? onFolderAreaMouseDown : undefined}
+                onMouseMove={thumbSize !== 'list' ? onFolderAreaHover : undefined}
+                onMouseLeave={thumbSize !== 'list' ? onFolderAreaLeave : undefined}
+                onScroll={thumbSize !== 'list' ? scheduleFmcGlow : undefined}
                 onClickCapture={e => { if (folderRubberJustEnded.current) { e.stopPropagation(); e.preventDefault() } }}
                 onContextMenu={e => {
                   // tasto destro sullo spazio vuoto (non su una cartella) → "Nuova cartella qui"
