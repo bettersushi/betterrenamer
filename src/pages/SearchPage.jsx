@@ -575,6 +575,28 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   })
   const subfolderRef = useRef(null)
   const subfolderDrag = useRef(null)
+  // Durante il trascinamento l'altezza si scrive direttamente sul DOM (1 volta per fotogramma),
+  // senza ridisegnare tutta la pagina; lo stato React si aggiorna solo al rilascio.
+  const splitLive = useRef({ h: null, raf: 0 })
+  const setSplitLive = (h) => {
+    const L = splitLive.current
+    L.h = h
+    if (L.raf) return
+    L.raf = requestAnimationFrame(() => {
+      L.raf = 0
+      if (subfolderRef.current && L.h != null) subfolderRef.current.style.maxHeight = `${L.h}px`
+    })
+  }
+  const commitSplit = () => {
+    const L = splitLive.current
+    if (L.raf) { cancelAnimationFrame(L.raf); L.raf = 0 }
+    const h = L.h
+    L.h = null
+    if (h == null) return
+    if (subfolderRef.current) subfolderRef.current.style.maxHeight = `${h}px`
+    setSubfolderMax(h)
+    localStorage.setItem('br_subfolder_height', String(h))
+  }
   const onSplitDown = (e) => {
     const box = subfolderRef.current
     const area = box?.closest('.content-area')
@@ -588,12 +610,12 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
     const d = subfolderDrag.current
     if (!d) return
     const max = Math.max(SUBFOLDER_MIN, d.areaH - SUBFOLDER_MIN - d.handleH)
-    setSubfolderMax(Math.round(Math.min(max, Math.max(SUBFOLDER_MIN, d.h + e.clientY - d.y))))
+    setSplitLive(Math.round(Math.min(max, Math.max(SUBFOLDER_MIN, d.h + e.clientY - d.y))))
   }
   const onSplitUp = () => {
     if (!subfolderDrag.current) return
     subfolderDrag.current = null
-    setSubfolderMax(h => { if (h != null) localStorage.setItem('br_subfolder_height', String(h)); return h })
+    commitSplit()
   }
   const resetSplit = () => { setSubfolderMax(null); localStorage.removeItem('br_subfolder_height') }
   // Touch: due dita su/giù sulla zona cartelle o sulla griglia foto spostano il divisore,
@@ -606,6 +628,8 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
       const area = e.target.closest?.('.content-area')
       const box = subfolderRef.current
       if (!area || !box || !area.contains(box)) { g = null; return }
+      // subito: con due dita niente scroll, pinch né "trascina giù per ricaricare"
+      if (e.cancelable) e.preventDefault()
       const handle = area.querySelector('.subfolder-split')
       g = {
         y: avgY(e.touches),
@@ -617,28 +641,30 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
     }
     const onMove = (e) => {
       if (!g || e.touches.length !== 2) return
+      if (e.cancelable) e.preventDefault() // dal primo movimento: il browser non deve prendersi il gesto
       const dy = avgY(e.touches) - g.y
       if (!g.active) {
-        if (Math.abs(dy) < 6) return
+        if (Math.abs(dy) < 4) return
         g.active = true
+        g.y += Math.sign(dy) * 4 // niente salto iniziale
       }
-      if (e.cancelable) e.preventDefault() // niente scroll né pinch-zoom mentre si regola
       const max = Math.max(SUBFOLDER_MIN, g.areaH - SUBFOLDER_MIN - g.handleH)
-      setSubfolderMax(Math.round(Math.min(max, Math.max(SUBFOLDER_MIN, g.h + dy))))
+      setSplitLive(Math.round(Math.min(max, Math.max(SUBFOLDER_MIN, g.h + avgY(e.touches) - g.y))))
     }
     const onEnd = (e) => {
       if (!g || e.touches.length >= 2) return
       const wasActive = g.active
       g = null
-      if (wasActive) setSubfolderMax(h => { if (h != null) localStorage.setItem('br_subfolder_height', String(h)); return h })
+      if (wasActive) commitSplit()
     }
-    document.addEventListener('touchstart', onStart, { passive: true })
+    document.addEventListener('touchstart', onStart, { passive: false })
     document.addEventListener('touchmove', onMove, { passive: false })
     document.addEventListener('touchend', onEnd)
     document.addEventListener('touchcancel', onEnd)
     return () => {
       document.removeEventListener('touchstart', onStart)
       document.removeEventListener('touchmove', onMove)
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       document.removeEventListener('touchend', onEnd)
       document.removeEventListener('touchcancel', onEnd)
     }
