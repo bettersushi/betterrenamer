@@ -36,6 +36,7 @@ import BatchOpsModal from '../components/BatchOpsModal'
 import GifConvertModal from '../components/GifConvertModal'
 import VideoThumbPickerModal from '../components/VideoThumbPickerModal'
 import VideoFrameModal from '../components/VideoFrameModal'
+import { centeredMenus, menuBackdropStyle, centeredMenuStyle } from '../components/menuPlacement'
 import FloatingBulkBar from '../components/FloatingBulkBar'
 import FolderPreviewModal from '../components/FolderPreviewModal'
 import BrDialog from '../components/BrDialog'
@@ -2956,13 +2957,13 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
       {/* Grid empty-area context menu */}
       {gridContextMenu && (
         <div
-          style={{ position: 'fixed', inset: 0, zIndex: 1500 }}
+          style={centeredMenus() ? menuBackdropStyle : { position: 'fixed', inset: 0, zIndex: 1500 }}
           onClick={() => setGridContextMenu(null)}
           onContextMenu={e => { e.preventDefault(); setGridContextMenu(null) }}
         >
           <div
             onClick={e => e.stopPropagation()}
-            style={{
+            style={centeredMenus() ? centeredMenuStyle : {
               position: 'fixed',
               left: Math.min(gridContextMenu.x, window.innerWidth - 200),
               top: Math.min(gridContextMenu.y, window.innerHeight - 60),

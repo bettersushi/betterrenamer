@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { centeredMenus, menuBackdropStyle, centeredMenuStyle } from './menuPlacement'
 import { useFolderColors } from '../driveFolderColors'
 
 const IOpen = () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
@@ -55,16 +56,17 @@ export default function FolderContextMenu({ folder, x, y, onClose, actions }) {
 
   const sep = <div style={{ height: 1, background: 'var(--border)', margin: '4px 0' }} />
 
+  const centered = centeredMenus()
   return (
     <div
-      style={{ position: 'fixed', inset: 0, zIndex: 1500 }}
+      style={centered ? menuBackdropStyle : { position: 'fixed', inset: 0, zIndex: 1500 }}
       onClick={onClose}
       onContextMenu={e => { e.preventDefault(); onClose() }}
     >
       <div
         ref={menuRef}
         onClick={e => e.stopPropagation()}
-        style={{
+        style={centered ? centeredMenuStyle : {
           position: 'fixed', left: adjustedX, top: adjustedY, zIndex: 1501,
           background: 'var(--surface)', border: '1px solid var(--border)',
           borderRadius: 10, boxShadow: '0 8px 28px rgba(0,0,0,0.22)',

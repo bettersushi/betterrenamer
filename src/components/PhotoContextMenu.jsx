@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { isMp4 } from '../videoToGif'
+import { centeredMenus, menuBackdropStyle, centeredMenuStyle } from './menuPlacement'
 
 const IEye = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
 const ISimilar = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
@@ -60,10 +61,12 @@ export default function PhotoContextMenu({ photo, idx, x, y, onClose, actions })
 
   const sep = <div style={{ height: 1, background: 'var(--border)', margin: '4px 8px' }} />
 
-  return (
+  const centered = centeredMenus()
+  const menu = (
     <div
       ref={menuRef}
-      style={{
+      onClick={e => e.stopPropagation()}
+      style={centered ? centeredMenuStyle : {
         position: 'fixed', left: adjustedX, top: adjustedY, zIndex: 3000,
         background: 'var(--surface)', border: '1px solid var(--border)',
         borderRadius: 10, padding: '5px', minWidth: menuW,
@@ -87,6 +90,12 @@ export default function PhotoContextMenu({ photo, idx, x, y, onClose, actions })
       {showThumb && item(IThumb, actions.videoThumbLabel || 'Genera anteprima', () => actions.onVideoThumb(photo))}
       {sep}
       {item(ITrash, 'Elimina', () => actions.onDelete(photo), true)}
+    </div>
+  )
+  if (!centered) return menu
+  return (
+    <div style={menuBackdropStyle} onClick={onClose} onContextMenu={e => { e.preventDefault(); onClose() }}>
+      {menu}
     </div>
   )
 }
