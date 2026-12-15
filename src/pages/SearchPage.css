@@ -1754,6 +1754,15 @@
 .subfolder-grid .subfolder-grid-item:hover .subfolder-menu-trigger {
   opacity: 1;
 }
+/* Bordo a sinistra dell'occhio, come quello del menu (separa il nome dai pulsanti) */
+.subfolder-grid .subfolder-grid-item:hover .subfolder-preview-trigger {
+  border-left: 1px solid var(--border);
+}
+@media (hover: none) {
+  .subfolder-grid .subfolder-grid-item .subfolder-preview-trigger {
+    border-left: 1px solid var(--border);
+  }
+}
 .subfolder-grid-item .subfolder-preview-trigger > svg,
 .subfolder-grid-item .subfolder-menu-trigger > svg {
   opacity: 0.6;
@@ -2084,8 +2093,9 @@
 /* Conteggio foto / video+GIF nelle card cartella: minuscolo, monospace, in alto a destra */
 .fmc {
   position: absolute;
-  top: 3px;
-  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  right: 9px;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -2099,7 +2109,7 @@
   pointer-events: none;
   font-variant-numeric: tabular-nums;
 }
-.fmc-inline { position: static; font-size: 9.5px; gap: 6px; }
+.fmc-inline { position: static; transform: none; font-size: 9.5px; gap: 6px; }
 .fmc-empty { opacity: 0.5; }
 .fmc-item { display: inline-flex; align-items: center; gap: 2px; }
 .fmc svg {
@@ -2125,4 +2135,8 @@
     right: 74px;
     z-index: 3;
   }
+}
+/* Touch: occhio e menu sempre visibili a destra → i numeri stanno subito alla loro sinistra */
+@media (hover: none) {
+  .subfolder-grid .fmc { right: 74px; z-index: 3; }
 }
