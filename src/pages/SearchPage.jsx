@@ -926,10 +926,12 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
     if (!toFetch.length) return
     toFetch.forEach(id => fetchedFolderCountIds.current.add(id))
     // niente annullamento: i risultati arrivati dopo un cambio cartella restano utili (cache)
-    ;(async () => {
-      // a gruppi di 12 cartelle, così i primi numeri arrivano presto anche in cartelle molto piene
-      for (let i = 0; i < toFetch.length; i += 12) {
-        const ids = toFetch.slice(i, i + 12)
+    // gruppi di 8 cartelle, 4 gruppi in parallelo: i primi numeri arrivano presto anche in cartelle molto piene
+    const groups = []
+    for (let i = 0; i < toFetch.length; i += 8) groups.push(toFetch.slice(i, i + 8))
+    const worker = async () => {
+      while (groups.length) {
+        const ids = groups.shift()
         try {
           const counts = await countMediaRecursive(auth.accessToken, ids, 3)
           setFolderFileCounts(c => ({ ...c, ...counts }))
@@ -937,7 +939,8 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
           ids.forEach(id => fetchedFolderCountIds.current.delete(id)) // riprova alla prossima apertura
         }
       }
-    })()
+    }
+    for (let i = 0; i < 4; i++) worker()
   }, [currentSubfolders, auth.accessToken])
 
   const handleColumnResizeStart = useCallback((e, col) => {

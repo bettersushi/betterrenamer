@@ -412,8 +412,9 @@ export const countMediaRecursive = async (accessToken, rootIds, maxDepth = 3) =>
   let frontier = [...rootIds]
   for (let depth = 0; depth <= maxDepth && frontier.length; depth++) {
     const next = []
-    for (let i = 0; i < frontier.length; i += 40) {
-      const chunk = frontier.slice(i, i + 40)
+    const chunks = []
+    for (let i = 0; i < frontier.length; i += 40) chunks.push(frontier.slice(i, i + 40))
+    await Promise.all(chunks.map(async chunk => {
       const q = `(${chunk.map(id => `'${id}' in parents`).join(' or ')}) and trashed = false`
       let pageToken
       do {
@@ -441,7 +442,7 @@ export const countMediaRecursive = async (accessToken, rootIds, maxDepth = 3) =>
         }
         pageToken = data.nextPageToken
       } while (pageToken)
-    }
+    }))
     frontier = next
   }
   return result

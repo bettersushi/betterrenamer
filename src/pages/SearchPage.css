@@ -1710,7 +1710,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  right: 100%;
+  right: calc(100% + 1px); /* +1px: non copre il bordo sinistro dell'occhio */
   width: 16px;
   background: linear-gradient(to right, transparent, var(--chip-bg));
   pointer-events: none;
