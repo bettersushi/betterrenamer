@@ -3421,12 +3421,15 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
 
       {/* Undo toast */}
       {undoToast && (
-        <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 12, boxShadow: '0 8px 24px rgba(0,0,0,0.18)', zIndex: 3000, fontSize: 13 }}>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
-            <strong>{undoToast.photo.name}</strong> eliminato
+        <div className="undo-toast" role="status">
+          <span className="undo-toast-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
           </span>
-          <button onClick={handleUndoDelete} style={{ background: 'var(--primary)', color: 'white', border: 'none', borderRadius: 6, padding: '4px 12px', cursor: 'pointer', fontSize: 12, fontWeight: 600, fontFamily: 'inherit' }}>Annulla</button>
+          <span className="undo-toast-text">
+            <span className="undo-toast-label">File eliminato</span>
+            <span className="undo-toast-name" title={undoToast.photo.name}>{undoToast.photo.name}</span>
+          </span>
+          <button className="undo-toast-btn" onClick={handleUndoDelete}>Annulla</button>
         </div>
       )}
 
