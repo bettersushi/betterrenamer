@@ -3744,7 +3744,7 @@ function FolderMediaCounts({ c, inline = false }) {
         </span>
       )}
       {c.videos > 0 && (
-        <span className="fmc-item">
+        <span className="fmc-item fmc-vid">
           <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="2" width="10" height="8" rx="1.2" /><path d="M5 4.4v3.2L7.6 6z" fill="currentColor" stroke="none" /></svg>
           {c.videos}
         </span>

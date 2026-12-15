@@ -2146,3 +2146,5 @@
   align-items: flex-end;
   gap: 6px;
 }
+/* video + GIF: grigio leggermente giallino */
+.fmc-vid { color: color-mix(in srgb, var(--text-muted) 55%, #e0a800); }
