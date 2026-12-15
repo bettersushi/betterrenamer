@@ -25,6 +25,24 @@ export const HANDLE_CSS = 18   // corner square size
 const HANDLE_PAD = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? 12 : 4
 export const HANDLE_HIT = 28   // corner hit zone
 export const MOVE_R_CSS = 32   // center circle radius
+const PAN_D_CSS = Math.round(MOVE_R_CSS * 2 * 0.64) // maniglia "sposta foto": 36% più piccola di quella centrale
+
+// Icona della maniglia "sposta foto": immaginina vettoriale + 4 freccette verso gli angoli
+function PanIcon({ size }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="13" y="14" width="14" height="12" rx="1.6" strokeWidth="1.8" />
+      <circle cx="17.3" cy="18.2" r="1.3" fill="currentColor" stroke="none" />
+      <polyline points="14 25 19.5 20 23 23 25 21.3 27 23" strokeWidth="1.6" />
+      <g strokeWidth="1.6">
+        <line x1="10" y1="10" x2="5.5" y2="5.5" /><polyline points="5.5 9 5.5 5.5 9 5.5" />
+        <line x1="30" y1="10" x2="34.5" y2="5.5" /><polyline points="31 5.5 34.5 5.5 34.5 9" />
+        <line x1="10" y1="30" x2="5.5" y2="34.5" /><polyline points="5.5 31 5.5 34.5 9 34.5" />
+        <line x1="30" y1="30" x2="34.5" y2="34.5" /><polyline points="34.5 31 34.5 34.5 31 34.5" />
+      </g>
+    </svg>
+  )
+}
 
 export function RatioIcon({ w, h }) {
   const maxW = 16, maxH = 16
@@ -257,7 +275,7 @@ const CropEditor = forwardRef(function CropEditor({ photo, maxWidth = 1100, maxH
         if (!z) return
         const m = mid(e.touches)
         applyZoom(z, z.s0 * dist(e.touches) / z.d0, m.x, m.y)
-      } else if (dragState.current) {
+      } else if (dragState.current || panDrag.current) {
         e.preventDefault() // un dito che trascina il riquadro: niente scroll né "trascina per ricaricare"
       }
     }
@@ -278,6 +296,34 @@ const CropEditor = forwardRef(function CropEditor({ photo, maxWidth = 1100, maxH
       el.removeEventListener('gesturestart', block)
       el.removeEventListener('gesturechange', block)
       el.removeEventListener('gestureend', block)
+    }
+  })
+
+  // Maniglia "sposta foto": con un dito (o il mouse) la foto scorre sotto il riquadro fermo,
+  // come il pizzico ma senza cambiare zoom
+  const panDrag = useRef(null)
+  const startPan = (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    dragState.current = null
+    const z = beginZoom(e.clientX, e.clientY)
+    if (z) panDrag.current = { z, id: e.pointerId }
+  }
+  useEffect(() => {
+    const move = (e) => {
+      const p = panDrag.current
+      if (!p || p.id !== e.pointerId || pinch.current) return
+      e.preventDefault()
+      applyZoom(p.z, p.z.s0, e.clientX, e.clientY)
+    }
+    const up = (e) => { if (panDrag.current?.id === e.pointerId) panDrag.current = null }
+    window.addEventListener('pointermove', move, { passive: false })
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+    return () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
     }
   })
 
@@ -621,6 +667,36 @@ const CropEditor = forwardRef(function CropEditor({ photo, maxWidth = 1100, maxH
                     ⠿
                   </div>
                 )}
+
+                {/* Sposta la foto dentro il riquadro: sotto la maniglia centrale (o al centro se non c'è) */}
+                {(() => {
+                  const cx = cssRect.left + cssRect.width / 2
+                  const cy = activeRatio
+                    ? cssRect.top + cssRect.height / 2 + MOVE_R_CSS + 8 + PAN_D_CSS / 2
+                    : cssRect.top + cssRect.height / 2
+                  return (
+                    <div
+                      onPointerDown={startPan}
+                      title="Trascina per spostare la foto dentro il ritaglio"
+                      style={{
+                        position: 'absolute',
+                        left: cx - PAN_D_CSS / 2, top: cy - PAN_D_CSS / 2,
+                        width: PAN_D_CSS, height: PAN_D_CSS,
+                        borderRadius: '50%',
+                        background: 'rgba(255,255,255,0.18)',
+                        border: '1.5px solid rgba(255,255,255,0.9)',
+                        boxShadow: '0 2px 8px rgba(0,0,0,0.4)',
+                        color: 'white',
+                        cursor: 'grab',
+                        zIndex: 10,
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        touchAction: 'none', userSelect: 'none',
+                      }}
+                    >
+                      <PanIcon size={PAN_D_CSS - 6} />
+                    </div>
+                  )
+                })()}
               </>
             )}
           </div>
