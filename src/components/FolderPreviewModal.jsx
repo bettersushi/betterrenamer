@@ -12,7 +12,7 @@ const BATCH = 12
 export default function FolderPreviewModal({ folder, accessToken, onClose, onOpenFolder }) {
   const [items, setItems] = useState(null)
   const [error, setError] = useState(false)
-  const [viewer, setViewer] = useState(null) // elemento aperto a tutto schermo
+  const [viewer, setViewer] = useState(null) // indice (nella lista dei file visualizzabili) aperto a tutto schermo
   const [shown, setShown] = useState(BATCH)
   const bodyRef = useRef(null)
   const sentinelRef = useRef(null)
@@ -29,7 +29,7 @@ export default function FolderPreviewModal({ folder, accessToken, onClose, onOpe
   useEffect(() => {
     const onKey = e => {
       if (e.key !== 'Escape') return
-      if (viewer) setViewer(null) // Esc chiude prima la foto, poi il modale
+      if (viewer != null) setViewer(null) // Esc chiude prima la foto, poi il modale
       else onClose()
     }
     window.addEventListener('keydown', onKey)
@@ -90,6 +90,7 @@ export default function FolderPreviewModal({ folder, accessToken, onClose, onOpe
   const overlayStyle = dragY ? { opacity: Math.max(0.2, 1 - dragY / 500) } : undefined
 
   const sharp = url => url ? url.replace(/=s\d+$/, '=s400') : url
+  const viewable = items ? items.filter(canView) : []
 
   return (
     <div className="fpm-overlay" style={overlayStyle} onClick={e => { if (e.target === e.currentTarget) onClose() }}>
@@ -124,7 +125,7 @@ export default function FolderPreviewModal({ folder, accessToken, onClose, onOpe
           {items && items.length > 0 && (
             <div className="fpm-grid">
               {items.slice(0, shown).map(it => (
-                <div key={it.id || it.name} className={`fpm-cell${canView(it) ? ' clickable' : ''}`} title={it.name} onClick={() => { if (canView(it)) setViewer(it) }}>
+                <div key={it.id || it.name} className={`fpm-cell${canView(it) ? ' clickable' : ''}`} title={it.name} onClick={() => { if (canView(it)) setViewer(viewable.indexOf(it)) }}>
                   {it.thumb
                     ? <img src={sharp(it.thumb)} alt="" loading="lazy" referrerPolicy="no-referrer" />
                     : <div className="fpm-noimg">{(it.name.split('.').pop() || '').toUpperCase()}</div>}
@@ -143,7 +144,15 @@ export default function FolderPreviewModal({ folder, accessToken, onClose, onOpe
           )}
         </div>
       </div>
-      {viewer && <PhotoViewer item={viewer} accessToken={accessToken} onClose={() => setViewer(null)} />}
+      {viewer != null && viewable[viewer] && (
+        <PhotoViewer
+          items={viewable}
+          index={viewer}
+          onIndex={setViewer}
+          accessToken={accessToken}
+          onClose={() => setViewer(null)}
+        />
+      )}
     </div>
   )
 }
@@ -153,17 +162,64 @@ const isVid = it => (it?.mimeType || '').startsWith('video/') || /\.(mp4|mov|m4v
 const isGifItem = it => it?.mimeType === 'image/gif' || /\.gif$/i.test(it?.name || '')
 const canView = it => !!it?.id && (!!it.thumb || isVid(it) || isGifItem(it))
 
-// Foto/GIF/video a tutto schermo sopra il modale: ✕ in alto a destra o swipe verso il basso.
-function PhotoViewer({ item, accessToken, onClose }) {
+// Drive: thumbnailLink termina con =s220 → stessa immagine a 2000px; altri URL invariati
+const bigThumb = it => it?.thumb ? (/=s\d+$/.test(it.thumb) ? it.thumb.replace(/=s\d+$/, '=s2000') : it.thumb) : null
+const bigSrc = (it, accessToken) => isGifItem(it) ? driveMediaUrl(it.id, accessToken, 'image') : bigThumb(it)
+
+const ZOOM = 2
+const SIDE = 0.3          // fascia sinistra/destra (30% della larghezza) = foto precedente/successiva
+const DOUBLE_MS = 300
+const SWIPE_X = 60
+
+// Foto/GIF/video a tutto schermo sopra il modale.
+//  • clic/tocco sul 30% sinistro o destro → foto precedente/successiva (anche ← → e swipe laterale)
+//  • doppio clic/tocco nella fascia centrale → zoom 2× nel punto toccato (anche oltre lo schermo),
+//    poi si trascina per spostarsi; altro doppio clic → torna 1×
+//  • ✕ in alto a destra o swipe verso il basso → chiude
+function PhotoViewer({ items, index, onIndex, accessToken, onClose }) {
+  const item = items[index]
   const video = isVid(item)
-  const gif = isGifItem(item)
+  const hasPrev = index > 0
+  const hasNext = index < items.length - 1
   const videoRef = useRef(null)
+  const imgRef = useRef(null)
   const [dy, setDy] = useState(0)
+  const [dx, setDx] = useState(0)
   const [dragging, setDragging] = useState(false)
   const [loaded, setLoaded] = useState(false)
-  const startY = useRef(null)
   const [leaving, setLeaving] = useState(false)
+  const [zoom, setZoom] = useState(null) // { tx, ty } quando zoomato
+  const gesture = useRef(null) // { x, y, axis, tx0, ty0 }
+  const lastTap = useRef(null)
+  const moved = useRef(false)
   const CLOSE_AT = 110
+
+  // cambio foto: si riparte da 1×, senza spostamenti
+  useEffect(() => { setLoaded(false); setZoom(null); setDx(0); setDy(0) }, [index])
+
+  // precarica le vicine
+  useEffect(() => {
+    ;[items[index - 1], items[index + 1]].forEach(it => {
+      if (!it || isVid(it)) return
+      const src = bigSrc(it, accessToken)
+      if (src) { const im = new Image(); im.referrerPolicy = 'no-referrer'; im.src = src }
+    })
+  }, [index, items, accessToken])
+
+  const go = (d) => {
+    const n = index + d
+    if (n < 0 || n >= items.length) return
+    onIndex(n)
+  }
+
+  useEffect(() => {
+    const onKey = e => {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1) }
+      if (e.key === 'ArrowRight') { e.preventDefault(); go(1) }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
 
   // Uscita: la foto scivola giù fuori dallo schermo, poi si chiude
   const close = () => {
@@ -174,53 +230,124 @@ function PhotoViewer({ item, accessToken, onClose }) {
     setTimeout(onClose, 240)
   }
 
-  // Drive: thumbnailLink termina con =s220 → stessa immagine a 2000px; altri URL invariati
-  const thumbBig = item.thumb ? (/=s\d+$/.test(item.thumb) ? item.thumb.replace(/=s\d+$/, '=s2000') : item.thumb) : null
-  // GIF: l'originale animato (la miniatura di Google è ferma); foto: anteprima 2000px
-  const big = gif ? driveMediaUrl(item.id, accessToken, 'image') : thumbBig
+  // Limiti dello spostamento da zoomato: si può arrivare a vedere ogni bordo della foto ingrandita
+  const clampPan = (tx, ty) => {
+    const el = imgRef.current
+    if (!el) return { tx, ty }
+    const w = el.offsetWidth * ZOOM, h = el.offsetHeight * ZOOM
+    const lx = Math.max(0, (w - window.innerWidth) / 2 + 24)
+    const ly = Math.max(0, (h - window.innerHeight) / 2 + 24)
+    return { tx: Math.max(-lx, Math.min(lx, tx)), ty: Math.max(-ly, Math.min(ly, ty)) }
+  }
 
-  const onStart = e => {
+  const toggleZoom = (x, y) => {
+    if (zoom) { setZoom(null); return }
+    const el = imgRef.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    // il punto toccato resta sotto il dito: t = -(p - centro) * (ZOOM - 1)
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2
+    setZoom(clampPan(-(x - cx) * (ZOOM - 1), -(y - cy) * (ZOOM - 1)))
+  }
+
+  // ── Puntatore (dito o mouse): swipe giù = chiudi, swipe laterale = naviga, da zoomato = sposta ──
+  const onPointerDown = e => {
+    if (leaving || e.target.closest('.fpm-viewer-close')) return
+    if (e.pointerType === 'mouse' && e.button !== 0) return
     // sui video lo swipe non parte dalla barra dei controlli in basso
     const v = videoRef.current?.getBoundingClientRect()
-    if (v && e.touches[0].clientY > v.bottom - 70) { startY.current = null; return }
-    startY.current = e.touches[0].clientY
-    setDragging(true)
+    if (v && e.clientY > v.bottom - 70) { gesture.current = null; return }
+    moved.current = false
+    gesture.current = { x: e.clientX, y: e.clientY, axis: null, tx0: zoom?.tx || 0, ty0: zoom?.ty || 0, id: e.pointerId }
   }
-  const onMove = e => {
-    if (startY.current == null) return
-    setDy(Math.max(0, e.touches[0].clientY - startY.current)) // solo verso il basso
+  const onPointerMove = e => {
+    const g = gesture.current
+    if (!g || g.id !== e.pointerId) return
+    const mx = e.clientX - g.x, my = e.clientY - g.y
+    if (!g.axis) {
+      if (Math.abs(mx) < 8 && Math.abs(my) < 8) return
+      g.axis = zoom ? 'pan' : (Math.abs(mx) > Math.abs(my) ? 'x' : 'y')
+      moved.current = true
+      setDragging(true)
+      try { e.currentTarget.setPointerCapture(e.pointerId) } catch {}
+    }
+    if (g.axis === 'pan') setZoom(clampPan(g.tx0 + mx, g.ty0 + my))
+    else if (g.axis === 'x') {
+      // resistenza ai bordi (prima/ultima foto)
+      const edge = (mx > 0 && !hasPrev) || (mx < 0 && !hasNext)
+      setDx(edge ? mx / 4 : mx)
+    } else setDy(Math.max(0, my)) // solo verso il basso
   }
-  const onEnd = () => {
+  const onPointerUp = e => {
+    const g = gesture.current
+    gesture.current = null
+    if (!g || g.id !== e.pointerId) return
     setDragging(false)
-    startY.current = null
-    if (dy > CLOSE_AT) close()
-    else setDy(0)
+    if (g.axis === 'y') {
+      if (dy > CLOSE_AT) close()
+      else setDy(0)
+    } else if (g.axis === 'x') {
+      if (dx <= -SWIPE_X && hasNext) go(1)
+      else if (dx >= SWIPE_X && hasPrev) go(-1)
+      setDx(0)
+    }
+  }
+
+  // ── Clic/tocco: lati = naviga, centro = doppio per zoom ──
+  const onClick = e => {
+    if (moved.current) { moved.current = false; return }
+    if (e.target.closest('.fpm-viewer-close')) return
+    const x = e.clientX, y = e.clientY
+    const W = window.innerWidth
+    const zone = x < W * SIDE ? 'left' : x > W * (1 - SIDE) ? 'right' : 'center'
+    if (video && e.target === videoRef.current) {
+      // sul video: al centro e sulla barra dei controlli il clic resta del player
+      const v = videoRef.current.getBoundingClientRect()
+      if (zone === 'center' || y > v.bottom - 70) return
+    }
+    if (!zoom && zone === 'left') { go(-1); return }
+    if (!zoom && zone === 'right') { go(1); return }
+    if (video) return
+    const now = Date.now()
+    const lt = lastTap.current
+    if (lt && now - lt.t < DOUBLE_MS && Math.abs(lt.x - x) < 40 && Math.abs(lt.y - y) < 40) {
+      lastTap.current = null
+      toggleZoom(x, y)
+    } else {
+      lastTap.current = { t: now, x, y }
+    }
   }
 
   const fade = Math.max(0, 1 - dy / 400)
-  const imgStyle = {
-    transform: `translateY(${dy}px) scale(${1 - Math.min(dy, 400) / 2000})`,
-    transition: dragging ? 'none' : 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)',
-  }
+  const transition = dragging ? 'none' : 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)'
+  const imgStyle = zoom
+    ? { transform: `translate(${zoom.tx}px, ${zoom.ty}px) scale(${ZOOM})`, transition, cursor: dragging ? 'grabbing' : 'grab' }
+    : { transform: `translate(${dx}px, ${dy}px) scale(${1 - Math.min(dy, 400) / 2000})`, transition }
+
+  const big = bigSrc(item, accessToken)
+  const thumbBig = bigThumb(item)
 
   return (
     <div
-      className="fpm-viewer"
+      className={`fpm-viewer${zoom ? ' zoomed' : ''}`}
       style={{ background: `rgba(0,0,0,${0.92 * fade})`, transition: dragging ? 'none' : 'background 0.24s ease' }}
-      onClick={e => { if (e.target === e.currentTarget || e.target.classList.contains('fpm-viewer-stage')) close() }}
-      onTouchStart={onStart}
-      onTouchMove={onMove}
-      onTouchEnd={onEnd}
-      onTouchCancel={onEnd}
+      onClick={onClick}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
     >
       <button className="fpm-viewer-close" onClick={close} aria-label="Chiudi foto">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
+      {!zoom && hasPrev && <span className="fpm-viewer-nav left" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg></span>}
+      {!zoom && hasNext && <span className="fpm-viewer-nav right" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span>}
       {/* entra dal basso (swipe al contrario); dentro, la foto segue il dito */}
       <div className="fpm-viewer-stage">
         {video ? (
           // video vero: diretto da Google (service worker), parte da solo, con i controlli
           <video
+            key={item.id}
             ref={videoRef}
             className="fpm-viewer-img fpm-viewer-video"
             src={driveMediaUrl(item.id, accessToken, 'video')}
@@ -232,8 +359,10 @@ function PhotoViewer({ item, accessToken, onClose }) {
           />
         ) : (
           <>
-            {!loaded && item.thumb && <img className="fpm-viewer-img placeholder" src={item.thumb} alt="" referrerPolicy="no-referrer" style={imgStyle} draggable={false} />}
+            {!loaded && item.thumb && <img key={`ph-${item.id}`} className="fpm-viewer-img placeholder" src={item.thumb} alt="" referrerPolicy="no-referrer" style={imgStyle} draggable={false} />}
             <img
+              key={item.id}
+              ref={imgRef}
               className="fpm-viewer-img"
               src={big}
               alt={item.name}
@@ -246,7 +375,10 @@ function PhotoViewer({ item, accessToken, onClose }) {
           </>
         )}
       </div>
-      <div className="fpm-viewer-name" style={{ opacity: fade }}>{item.name}</div>
+      <div className="fpm-viewer-name" style={{ opacity: fade }}>
+        {item.name}
+        {items.length > 1 && <span className="fpm-viewer-pos">{index + 1} / {items.length}</span>}
+      </div>
     </div>
   )
 }
