@@ -154,7 +154,7 @@ input:focus, select:focus, textarea:focus {
   color: var(--text-muted);
 }
 
-/* Touch: la pressione prolungata apre il nostro menu contestuale, non quello nativo
+/* Touch: doppio tocco = nostro menu, pressione prolungata = trascina (src/touchGestures.js); niente menu nativo
    di iOS/Android (Salva immagine, selezione testo…). Campi di testo esclusi. */
 @media (hover: none) {
   .search-page-bg img,

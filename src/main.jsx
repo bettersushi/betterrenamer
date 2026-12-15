@@ -2,10 +2,10 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
 import './index.css'
-import { installLongPressContextMenu } from './longPressContextMenu'
+import { installTouchGestures } from './touchGestures'
 import { registerMediaServiceWorker } from './mediaStream'
 
-installLongPressContextMenu()
+installTouchGestures()
 registerMediaServiceWorker()
 
 ReactDOM.createRoot(document.getElementById('root')).render(
