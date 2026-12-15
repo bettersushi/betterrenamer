@@ -59,6 +59,13 @@ const CropEditor = forwardRef(function CropEditor({ photo, maxWidth = 1100, maxH
   const wrapRef = useRef(null)
   const stageRef = useRef(null)
   const [stage, setStage] = useState(null) // spazio disponibile per la foto {w,h} (solo modalità piena)
+  // Vista zoomata (pinch / Ctrl+rotella): trasformazione CSS del canvas, translate(tx,ty) scale(s) con origine 0 0.
+  // Il ritaglio (rect) resta in pixel del canvas: zoomare dentro il riquadro = ritaglio più stretto.
+  const [view, setView] = useState({ s: 1, tx: 0, ty: 0 })
+  const viewRef = useRef(view)
+  useEffect(() => { viewRef.current = view }, [view])
+  const pinch = useRef(null)
+  const pointers = useRef(new Map())
   const imgRef = useRef(null)
   const [imgLoaded, setImgLoaded] = useState(false)
   const [imgError, setImgError] = useState(false)
@@ -136,7 +143,7 @@ const CropEditor = forwardRef(function CropEditor({ photo, maxWidth = 1100, maxH
     return () => ro.disconnect()
   }, [compact, imgLoaded])
   // la foto cambia dimensione a schermo → riposiziona le maniglie
-  useEffect(() => { requestAnimationFrame(syncCssRect) }, [stage, syncCssRect])
+  useEffect(() => { setView({ s: 1, tx: 0, ty: 0 }); requestAnimationFrame(syncCssRect) }, [stage, syncCssRect])
 
   // Draw canvas whenever rect/activeRatio changes
   useEffect(() => {
@@ -163,8 +170,9 @@ const CropEditor = forwardRef(function CropEditor({ photo, maxWidth = 1100, maxH
     ctx.fillRect(x + w, y, cw - x - w, h)
 
     // Rule-of-thirds grid
+    const vs = viewRef.current.s || 1 // linee della stessa finezza anche da zoomati
     ctx.strokeStyle = 'rgba(255,255,255,0.35)'
-    ctx.lineWidth = 1
+    ctx.lineWidth = 1 / vs
     for (let i = 1; i < 3; i++) {
       ctx.beginPath(); ctx.moveTo(x + w * i / 3, y); ctx.lineTo(x + w * i / 3, y + h); ctx.stroke()
       ctx.beginPath(); ctx.moveTo(x, y + h * i / 3); ctx.lineTo(x + w, y + h * i / 3); ctx.stroke()
@@ -172,11 +180,103 @@ const CropEditor = forwardRef(function CropEditor({ photo, maxWidth = 1100, maxH
 
     // Border
     ctx.strokeStyle = 'white'
-    ctx.lineWidth = compact ? 1.5 : 2
+    ctx.lineWidth = (compact ? 1.5 : 2) / vs
     ctx.strokeRect(x, y, w, h)
 
     syncCssRect()
-  }, [imgLoaded, rect, activeRatio, syncCssRect, compact, angle])
+  }, [imgLoaded, rect, activeRatio, syncCssRect, compact, angle, view])
+
+  // ── Zoom dentro il ritaglio ──────────────────────────────────
+  // Il riquadro a schermo (frame) resta fermo; la foto si ingrandisce sotto. Il punto della foto
+  // sotto le dita (o sotto il cursore) resta lì; il ritaglio = ciò che finisce dentro il frame.
+  const MAX_VIEW = 8
+  const layoutBox = () => {
+    const c = canvasRef.current
+    const w = wrapRef.current
+    if (!c || !w) return null
+    const wb = w.getBoundingClientRect()
+    // posizione del canvas senza trasformazione: offset dentro il wrap
+    return { x: wb.left + c.offsetLeft, y: wb.top + c.offsetTop, W: c.offsetWidth, H: c.offsetHeight }
+  }
+  const beginZoom = (mx, my) => {
+    const L = layoutBox()
+    const r = rectRef.current
+    if (!L || !r) return null
+    const v = viewRef.current
+    const k = canvasDims.current.w / L.W // px canvas per px CSS (non scalati)
+    // frame a schermo del ritaglio attuale
+    const F = { x: L.x + v.tx + v.s * r.x / k, y: L.y + v.ty + v.s * r.y / k, w: v.s * r.w / k, h: v.s * r.h / k }
+    // punto della foto (CSS, non scalato) sotto il centro del gesto
+    const q = { x: (mx - L.x - v.tx) / v.s, y: (my - L.y - v.ty) / v.s }
+    return { L, k, F, q, s0: v.s }
+  }
+  const applyZoom = (z, s, mx, my) => {
+    const { L, k, F, q } = z
+    // si può anche rimpicciolire la foto sotto il riquadro (= ritaglio più largo), finché lo copre tutto
+    const sMin = Math.max(F.w / L.W, F.h / L.H)
+    s = Math.max(sMin, Math.min(MAX_VIEW, s))
+    let tx = mx - L.x - s * q.x
+    let ty = my - L.y - s * q.y
+    // la foto deve sempre coprire tutto il frame
+    tx = Math.min(F.x - L.x, Math.max(F.x + F.w - L.x - s * L.W, tx))
+    ty = Math.min(F.y - L.y, Math.max(F.y + F.h - L.y - s * L.H, ty))
+    viewRef.current = { s, tx, ty } // subito: eventi ravvicinati partono dal valore aggiornato
+    setView(viewRef.current)
+    const { w: cw, h: ch } = canvasDims.current
+    const nr = {
+      x: Math.max(0, (F.x - L.x - tx) / s * k),
+      y: Math.max(0, (F.y - L.y - ty) / s * k),
+      w: F.w / s * k,
+      h: F.h / s * k,
+    }
+    nr.w = Math.min(nr.w, cw - nr.x)
+    nr.h = Math.min(nr.h, ch - nr.y)
+    rectRef.current = nr
+    setRect(nr)
+  }
+  const resetView = () => { viewRef.current = { s: 1, tx: 0, ty: 0 }; setView(viewRef.current) }
+
+  // Pinch con due dita (pointer events): annulla il trascinamento iniziato dal primo dito
+  const onStagePointerDown = (e) => {
+    if (e.pointerType !== 'touch') return
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (pointers.current.size === 2) {
+      dragState.current = null
+      const [a, b] = [...pointers.current.values()]
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2
+      const z = beginZoom(mx, my)
+      if (z) pinch.current = { ...z, d0: Math.hypot(a.x - b.x, a.y - b.y) || 1 }
+    }
+  }
+  const onStagePointerMove = (e) => {
+    if (!pointers.current.has(e.pointerId)) return
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    const z = pinch.current
+    if (!z || pointers.current.size < 2) return
+    e.preventDefault()
+    const [a, b] = [...pointers.current.values()]
+    const d = Math.hypot(a.x - b.x, a.y - b.y)
+    applyZoom(z, z.s0 * d / z.d0, (a.x + b.x) / 2, (a.y + b.y) / 2)
+  }
+  const onStagePointerUp = (e) => {
+    pointers.current.delete(e.pointerId)
+    if (pointers.current.size < 2) pinch.current = null
+  }
+
+  // Desktop: pizzico sul trackpad (arriva come rotella + Ctrl) o Ctrl/⌘ + rotella
+  useEffect(() => {
+    const el = stageRef.current
+    if (!el || compact) return
+    const onWheel = (e) => {
+      if (!e.ctrlKey && !e.metaKey) return
+      e.preventDefault()
+      const z = beginZoom(e.clientX, e.clientY)
+      if (!z) return
+      applyZoom(z, z.s0 * Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY)
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  })
 
   const clampRect = useCallback((r, ratio) => {
     const { w: cw, h: ch } = canvasDims.current
@@ -202,6 +302,7 @@ const CropEditor = forwardRef(function CropEditor({ photo, maxWidth = 1100, maxH
   const handleRatioClick = useCallback((ratio) => {
     const toggling = activeRatioRef.current?.label === ratio.label
     setActiveRatio(toggling ? null : ratio)
+    setView({ s: 1, tx: 0, ty: 0 })
     if (!toggling) {
       setRect(() => {
         const { w: cw, h: ch } = canvasDims.current
@@ -405,7 +506,22 @@ const CropEditor = forwardRef(function CropEditor({ photo, maxWidth = 1100, maxH
       </div>
 
       {/* Canvas + overlay */}
-      <div ref={stageRef} style={{ flex: 1, minHeight: compact ? 100 : 0, overflow: compact ? 'auto' : 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: compact ? 8 : 'clamp(18px, 4vw, 44px)' }}>
+      <div
+        ref={stageRef}
+        onPointerDownCapture={compact ? undefined : onStagePointerDown}
+        onPointerMove={compact ? undefined : onStagePointerMove}
+        onPointerUp={compact ? undefined : onStagePointerUp}
+        onPointerCancel={compact ? undefined : onStagePointerUp}
+        style={{ flex: 1, minHeight: compact ? 100 : 0, overflow: compact ? 'auto' : 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: compact ? 8 : 'clamp(18px, 4vw, 44px)', position: 'relative', touchAction: compact ? undefined : 'none' }}
+      >
+        {!compact && Math.abs(view.s - 1) > 0.01 && (
+          <button
+            onClick={resetView}
+            style={{ position: 'absolute', top: 8, right: 10, zIndex: 20, padding: '4px 10px', borderRadius: 999, border: '1px solid var(--border)', background: 'color-mix(in srgb, var(--surface) 85%, transparent)', color: 'var(--text-secondary)', fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}
+          >
+            {view.s.toFixed(1)}× · Adatta
+          </button>
+        )}
         {imgError ? (
           <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>Impossibile caricare l'immagine</div>
         ) : !imgLoaded ? (
@@ -416,6 +532,8 @@ const CropEditor = forwardRef(function CropEditor({ photo, maxWidth = 1100, maxH
               ref={canvasRef}
               style={{
                 display: 'block', cursor: 'crosshair', userSelect: 'none', touchAction: 'none',
+                transformOrigin: '0 0',
+                transform: view.s !== 1 || view.tx || view.ty ? `translate(${view.tx}px, ${view.ty}px) scale(${view.s})` : undefined,
                 maxWidth: !compact && stage ? stage.w : '100%',
                 maxHeight: compact ? '100%' : (stage ? stage.h : '68vh'),
               }}
