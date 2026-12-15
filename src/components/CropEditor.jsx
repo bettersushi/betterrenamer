@@ -57,6 +57,8 @@ function coverScale(W, H, angleDeg) {
 const CropEditor = forwardRef(function CropEditor({ photo, maxWidth = 1100, maxHeight = 760, compact = false }, ref) {
   const canvasRef = useRef(null)
   const wrapRef = useRef(null)
+  const stageRef = useRef(null)
+  const [stage, setStage] = useState(null) // spazio disponibile per la foto {w,h} (solo modalità piena)
   const imgRef = useRef(null)
   const [imgLoaded, setImgLoaded] = useState(false)
   const [imgError, setImgError] = useState(false)
@@ -116,6 +118,25 @@ const CropEditor = forwardRef(function CropEditor({ photo, maxWidth = 1100, maxH
       height: r.h / pr,
     })
   }, [])
+
+  // Modalità piena: la foto occupa tutto lo spazio tra i comandi e la barra in basso
+  useEffect(() => {
+    if (compact) return
+    const el = stageRef.current
+    if (!el) return
+    const measure = () => {
+      const cs = getComputedStyle(el)
+      const w = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+      const h = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
+      setStage(prev => (prev && prev.w === w && prev.h === h) ? prev : { w: Math.max(40, w), h: Math.max(40, h) })
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [compact, imgLoaded])
+  // la foto cambia dimensione a schermo → riposiziona le maniglie
+  useEffect(() => { requestAnimationFrame(syncCssRect) }, [stage, syncCssRect])
 
   // Draw canvas whenever rect/activeRatio changes
   useEffect(() => {
@@ -344,11 +365,13 @@ const CropEditor = forwardRef(function CropEditor({ photo, maxWidth = 1100, maxH
   }), [imgLoaded, imgError])
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', flex: 1, minHeight: 0 }}>
       {/* Ratio bar */}
-      <div style={{ display: 'flex', gap: 4, padding: compact ? '4px 6px' : '8px 14px', flexShrink: 0, flexWrap: 'wrap' }}>
+      {/* Formati: una sola riga che scorre in orizzontale */}
+      <div className="crop-ratio-row" style={{ display: 'flex', gap: 4, padding: compact ? '4px 6px' : '8px 12px', flexShrink: 0, flexWrap: 'nowrap', overflowX: 'auto', scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch' }}>
         {RATIOS.map(r => (
           <button key={r.label} title={r.label} onClick={() => handleRatioClick(r)} style={{
+            flexShrink: 0,
             display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2,
             padding: compact ? '2px 4px' : '4px 6px', borderRadius: 6, border: '1px solid',
             borderColor: activeRatio?.label === r.label ? 'var(--primary)' : 'var(--border)',
@@ -382,7 +405,7 @@ const CropEditor = forwardRef(function CropEditor({ photo, maxWidth = 1100, maxH
       </div>
 
       {/* Canvas + overlay */}
-      <div style={{ flex: 1, overflow: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: compact ? 8 : 60, minHeight: compact ? 100 : 200 }}>
+      <div ref={stageRef} style={{ flex: 1, minHeight: compact ? 100 : 0, overflow: compact ? 'auto' : 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: compact ? 8 : 'clamp(18px, 4vw, 44px)' }}>
         {imgError ? (
           <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>Impossibile caricare l'immagine</div>
         ) : !imgLoaded ? (
@@ -391,7 +414,11 @@ const CropEditor = forwardRef(function CropEditor({ photo, maxWidth = 1100, maxH
           <div ref={wrapRef} style={{ position: 'relative', display: 'inline-block', lineHeight: 0, touchAction: 'none', WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}>
             <canvas
               ref={canvasRef}
-              style={{ display: 'block', maxWidth: '100%', maxHeight: compact ? '100%' : '68vh', cursor: 'crosshair', userSelect: 'none', touchAction: 'none' }}
+              style={{
+                display: 'block', cursor: 'crosshair', userSelect: 'none', touchAction: 'none',
+                maxWidth: !compact && stage ? stage.w : '100%',
+                maxHeight: compact ? '100%' : (stage ? stage.h : '68vh'),
+              }}
               onPointerDown={onCanvasMouseDown}
             />
 
