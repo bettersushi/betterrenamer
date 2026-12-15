@@ -1064,9 +1064,30 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   // Thin wrappers: the state/network logic lives in SearchStateContext so it
   // survives navigating away and back; only the router (URL query params)
   // and the grid scroll-reset need to stay page-local.
+  // ── Posizione di scroll per cartella (cartelle in alto + foto sotto) ──
+  // Salvata mentre scorri; quando torni in una cartella, ripristinata dopo il caricamento.
+  const folderScrollMem = useRef(new Map()) // folderId -> { sub, grid }
+  const scrollSaveKey = useRef(null)        // cartella a cui vanno gli scroll; null durante i cambi
+  const saveFolderScroll = (part, value) => {
+    const k = scrollSaveKey.current
+    if (!k || k !== (activeFolderIdRef.current || 'root')) return // cartella già cambiata (es. indietro)
+    const m = folderScrollMem.current
+    m.set(k, { ...(m.get(k) || {}), [part]: value })
+  }
+  const snapshotFolderScroll = () => {
+    const k = scrollSaveKey.current
+    if (!k) return
+    folderScrollMem.current.set(k, {
+      sub: subfolderRef.current ? subfolderRef.current.scrollTop : 0,
+      grid: gridRef.current ? gridRef.current.scrollTop : 0,
+    })
+  }
+
   const selectFolder = useCallback(async (folderId, folderName, pushHistory = true) => {
     if (folderId === 'root') setSearchParams({}, { replace: true })
     else setSearchParams({ folder: folderId, name: folderName }, { replace: true })
+    snapshotFolderScroll()
+    scrollSaveKey.current = null // gli scroll del cambio cartella non sovrascrivono le posizioni salvate
     if (gridRef.current) gridRef.current.scrollTop = 0
     await ctxSelectFolder(folderId, folderName, pushHistory)
   }, [ctxSelectFolder, setSearchParams])
@@ -1096,6 +1117,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   }, [gridScrollTopRef])
   const handleGridScroll = useCallback((e) => {
     gridScrollTopRef.current = e.currentTarget.scrollTop
+    saveFolderScroll('grid', e.currentTarget.scrollTop)
   }, [gridScrollTopRef])
 
   // ── Per-folder similarity ───────────────────────────────────────────────
@@ -1745,6 +1767,28 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
     }
     return list
   }, [allPhotos, similarTo, similarResults, globalResults, sortOrder, sortDir, mediaFilter])
+
+  // Ripristina lo scroll salvato della cartella appena aperta, quando il contenuto è pronto
+  useEffect(() => {
+    if (globalQuery || similarTo) { scrollSaveKey.current = null; return } // ricerca: non è lo scroll della cartella
+    if (loading) return
+    const k = activeFolderId || 'root'
+    if (scrollSaveKey.current === k) return
+    const saved = folderScrollMem.current.get(k)
+    let tries = 0
+    const apply = () => {
+      if (saved) {
+        if (subfolderRef.current && saved.sub != null) subfolderRef.current.scrollTop = saved.sub
+        if (gridRef.current && saved.grid != null) gridRef.current.scrollTop = saved.grid
+        // la griglia potrebbe non essere ancora alta abbastanza (immagini in arrivo): riprova qualche fotogramma
+        const short = gridRef.current && saved.grid && Math.abs(gridRef.current.scrollTop - saved.grid) > 2
+        if (short && ++tries < 30) { requestAnimationFrame(apply); return }
+      }
+      scrollSaveKey.current = k
+    }
+    requestAnimationFrame(apply)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeFolderId, loading, results.length, globalQuery, similarTo])
 
   useEffect(() => {
     if (!autoVideoThumbs || globalResults !== null || similarTo) return
@@ -2538,7 +2582,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                 onMouseDown={thumbSize !== 'list' && !isMobile ? onFolderAreaMouseDown : undefined}
                 onMouseMove={thumbSize !== 'list' ? onFolderAreaHover : undefined}
                 onMouseLeave={thumbSize !== 'list' ? onFolderAreaLeave : undefined}
-                onScroll={thumbSize !== 'list' ? scheduleFmcGlow : undefined}
+                onScroll={e => { saveFolderScroll('sub', e.currentTarget.scrollTop); if (thumbSize !== 'list') scheduleFmcGlow() }}
                 onClickCapture={e => { if (folderRubberJustEnded.current) { e.stopPropagation(); e.preventDefault() } }}
                 onContextMenu={e => {
                   // tasto destro sullo spazio vuoto (non su una cartella) → "Nuova cartella qui"
