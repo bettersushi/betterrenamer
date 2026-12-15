@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { updateFileContent, getFileMetadata, patchFileMetadata } from '../drive'
 import CropEditor from './CropEditor'
 import { useIsMobile } from '../hooks/useIsMobile'
@@ -8,6 +8,24 @@ export default function CropModal({ photo, accessToken, onClose, onDone }) {
   const [applying, setApplying] = useState(false)
   const [applyError, setApplyError] = useState('')
   const isMobile = useIsMobile()
+  const rootRef = useRef(null)
+  // Dentro il crop la pagina non si zooma mai: due dita = solo lo zoom della foto (gestito dall'editor)
+  useEffect(() => {
+    const el = rootRef.current
+    if (!el) return
+    const twoFingers = (e) => { if (e.touches.length > 1) e.preventDefault() }
+    const block = (e) => e.preventDefault()
+    el.addEventListener('touchstart', twoFingers, { passive: false })
+    el.addEventListener('touchmove', twoFingers, { passive: false })
+    el.addEventListener('gesturestart', block)
+    el.addEventListener('gesturechange', block)
+    return () => {
+      el.removeEventListener('touchstart', twoFingers)
+      el.removeEventListener('touchmove', twoFingers)
+      el.removeEventListener('gesturestart', block)
+      el.removeEventListener('gesturechange', block)
+    }
+  }, [])
 
   const handleApply = async () => {
     setApplying(true); setApplyError('')
@@ -39,6 +57,7 @@ export default function CropModal({ photo, accessToken, onClose, onDone }) {
 
   return (
     <div
+      ref={rootRef}
       style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'rgba(0,0,0,0.88)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
       onClick={e => { if (e.target === e.currentTarget && !applying) onClose() }}
     >

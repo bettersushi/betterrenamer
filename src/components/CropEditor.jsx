@@ -65,7 +65,6 @@ const CropEditor = forwardRef(function CropEditor({ photo, maxWidth = 1100, maxH
   const viewRef = useRef(view)
   useEffect(() => { viewRef.current = view }, [view])
   const pinch = useRef(null)
-  const pointers = useRef(new Map())
   const imgRef = useRef(null)
   const [imgLoaded, setImgLoaded] = useState(false)
   const [imgError, setImgError] = useState(false)
@@ -236,32 +235,51 @@ const CropEditor = forwardRef(function CropEditor({ photo, maxWidth = 1100, maxH
   }
   const resetView = () => { viewRef.current = { s: 1, tx: 0, ty: 0 }; setView(viewRef.current) }
 
-  // Pinch con due dita (pointer events): annulla il trascinamento iniziato dal primo dito
-  const onStagePointerDown = (e) => {
-    if (e.pointerType !== 'touch') return
-    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
-    if (pointers.current.size === 2) {
-      dragState.current = null
-      const [a, b] = [...pointers.current.values()]
-      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2
-      const z = beginZoom(mx, my)
-      if (z) pinch.current = { ...z, d0: Math.hypot(a.x - b.x, a.y - b.y) || 1 }
+  // Pinch con due dita: eventi touch nativi, non passivi, così il browser non zooma la pagina
+  // (su iPhone Safari touch-action non basta: serve preventDefault su touch e "gesture*").
+  useEffect(() => {
+    const el = stageRef.current
+    if (!el || compact) return
+    const mid = (t) => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 })
+    const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1
+    const onStart = (e) => {
+      if (e.touches.length < 2) return
+      e.preventDefault()
+      dragState.current = null // il primo dito aveva iniziato un trascinamento: annullato
+      const m = mid(e.touches)
+      const z = beginZoom(m.x, m.y)
+      pinch.current = z ? { ...z, d0: dist(e.touches) } : null
     }
-  }
-  const onStagePointerMove = (e) => {
-    if (!pointers.current.has(e.pointerId)) return
-    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
-    const z = pinch.current
-    if (!z || pointers.current.size < 2) return
-    e.preventDefault()
-    const [a, b] = [...pointers.current.values()]
-    const d = Math.hypot(a.x - b.x, a.y - b.y)
-    applyZoom(z, z.s0 * d / z.d0, (a.x + b.x) / 2, (a.y + b.y) / 2)
-  }
-  const onStagePointerUp = (e) => {
-    pointers.current.delete(e.pointerId)
-    if (pointers.current.size < 2) pinch.current = null
-  }
+    const onMove = (e) => {
+      if (e.touches.length >= 2) {
+        e.preventDefault()
+        const z = pinch.current
+        if (!z) return
+        const m = mid(e.touches)
+        applyZoom(z, z.s0 * dist(e.touches) / z.d0, m.x, m.y)
+      } else if (dragState.current) {
+        e.preventDefault() // un dito che trascina il riquadro: niente scroll né "trascina per ricaricare"
+      }
+    }
+    const onEnd = (e) => { if (e.touches.length < 2) pinch.current = null }
+    const block = (e) => e.preventDefault() // Safari: gesturestart/gesturechange = zoom della pagina
+    el.addEventListener('touchstart', onStart, { passive: false })
+    el.addEventListener('touchmove', onMove, { passive: false })
+    el.addEventListener('touchend', onEnd)
+    el.addEventListener('touchcancel', onEnd)
+    el.addEventListener('gesturestart', block)
+    el.addEventListener('gesturechange', block)
+    el.addEventListener('gestureend', block)
+    return () => {
+      el.removeEventListener('touchstart', onStart)
+      el.removeEventListener('touchmove', onMove)
+      el.removeEventListener('touchend', onEnd)
+      el.removeEventListener('touchcancel', onEnd)
+      el.removeEventListener('gesturestart', block)
+      el.removeEventListener('gesturechange', block)
+      el.removeEventListener('gestureend', block)
+    }
+  })
 
   // Desktop: pizzico sul trackpad (arriva come rotella + Ctrl) o Ctrl/⌘ + rotella
   useEffect(() => {
@@ -428,7 +446,7 @@ const CropEditor = forwardRef(function CropEditor({ photo, maxWidth = 1100, maxH
 
   // Eventi pointer: stesso codice per mouse, dito e penna (su touch prima non si poteva trascinare)
   useEffect(() => {
-    const move = (e) => { if (dragState.current) { e.preventDefault(); onMouseMove(e) } }
+    const move = (e) => { if (dragState.current && !pinch.current) { e.preventDefault(); onMouseMove(e) } }
     window.addEventListener('pointermove', move, { passive: false })
     window.addEventListener('pointerup', onMouseUp)
     window.addEventListener('pointercancel', onMouseUp)
@@ -508,10 +526,6 @@ const CropEditor = forwardRef(function CropEditor({ photo, maxWidth = 1100, maxH
       {/* Canvas + overlay */}
       <div
         ref={stageRef}
-        onPointerDownCapture={compact ? undefined : onStagePointerDown}
-        onPointerMove={compact ? undefined : onStagePointerMove}
-        onPointerUp={compact ? undefined : onStagePointerUp}
-        onPointerCancel={compact ? undefined : onStagePointerUp}
         style={{ flex: 1, minHeight: compact ? 100 : 0, overflow: compact ? 'auto' : 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: compact ? 8 : 'clamp(18px, 4vw, 44px)', position: 'relative', touchAction: compact ? undefined : 'none' }}
       >
         {!compact && Math.abs(view.s - 1) > 0.01 && (
