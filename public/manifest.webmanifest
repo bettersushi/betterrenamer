@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "BetterRenamer",
+  "short_name": "BR",
+  "description": "Cerca, rinomina e organizza foto e video su Google Drive",
+  "lang": "it",
+  "start_url": "/search",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#141414",
+  "theme_color": "#141414",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

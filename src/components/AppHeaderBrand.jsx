@@ -1,5 +1,5 @@
 import { useLocation } from 'react-router-dom'
-import logoSearch from '../assets/logo-bs.svg'
+import logoSearch from '../assets/logo-br.svg'
 import { useIsMobile } from '../hooks/useIsMobile'
 
 const titleStyle = { fontSize: '20px', margin: 0, display: 'flex', alignItems: 'center', gap: '8px', whiteSpace: 'nowrap' }

@@ -4,8 +4,10 @@ import App from './App.jsx'
 import './index.css'
 import { installTouchGestures } from './touchGestures'
 import { registerMediaServiceWorker } from './mediaStream'
+import { installPwaCapture } from './pwaInstall'
 
 installTouchGestures()
+installPwaCapture()
 registerMediaServiceWorker()
 
 ReactDOM.createRoot(document.getElementById('root')).render(

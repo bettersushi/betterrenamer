@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { SCHEME_DOTS, SCHEME_LABELS } from './PalettePicker'
+import { usePwaInstall, promptInstall } from '../pwaInstall'
 
 // Mobile: le funzioni dell'header (macro strumenti, tema, colori, stato sistema)
 // accorpate in un unico tasto "⋯" che apre un menu a comparsa.
@@ -11,6 +12,8 @@ const TOOLS = [
 
 export default function MobileHeaderMenu({ onTool, autoVideoThumbs, isDark, onToggleTheme, colorScheme, onChangeScheme, onShowStatus }) {
   const [open, setOpen] = useState(false)
+  const [iosHint, setIosHint] = useState(false)
+  const install = usePwaInstall()
   const ref = useRef(null)
 
   useEffect(() => {
@@ -54,6 +57,17 @@ export default function MobileHeaderMenu({ onTool, autoVideoThumbs, isDark, onTo
 
           <div className="mhm-divider" />
           <button className="mhm-item" onClick={run(onShowStatus)}>Stato sistema</button>
+          {install === 'prompt' && (
+            <button className="mhm-item" onClick={run(promptInstall)}>Installa app</button>
+          )}
+          {install === 'ios' && (
+            <button className="mhm-item" onClick={() => setIosHint(v => !v)}>Installa app</button>
+          )}
+          {install === 'ios' && iosHint && (
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '4px 12px 8px', lineHeight: 1.45 }}>
+              In Safari tocca Condividi (□↑) e poi «Aggiungi alla schermata Home».
+            </div>
+          )}
         </div>
       )}
     </div>

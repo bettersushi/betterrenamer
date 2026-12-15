@@ -1,10 +1,12 @@
 import { useState } from 'react'
+import { usePwaInstall, promptInstall } from '../pwaInstall'
 
 export default function UserMenu({ email, avatarUrl, onLogout }) {
   const [open, setOpen] = useState(false)
   const [imgError, setImgError] = useState(false)
   const initial = (email || '?')[0].toUpperCase()
   const showImg = avatarUrl && !imgError
+  const install = usePwaInstall()
 
   return (
     <div style={{ position: 'relative' }}>
@@ -39,6 +41,22 @@ export default function UserMenu({ email, avatarUrl, onLogout }) {
           <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {email}
           </div>
+          {install === 'prompt' && (
+            <button
+              onClick={() => { setOpen(false); promptInstall() }}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 6, background: 'none',
+                border: '1px solid var(--border)', borderRadius: 7, padding: '6px 8px',
+                cursor: 'pointer', fontFamily: 'inherit', fontSize: 12, fontWeight: 600,
+                color: 'var(--text-primary)', marginTop: 2,
+              }}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 7v7"/><polyline points="9 11 12 14 15 11"/>
+              </svg>
+              Installa app
+            </button>
+          )}
           <button
             onClick={onLogout}
             style={{
