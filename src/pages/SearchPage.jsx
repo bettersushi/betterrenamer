@@ -596,6 +596,53 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
     setSubfolderMax(h => { if (h != null) localStorage.setItem('br_subfolder_height', String(h)); return h })
   }
   const resetSplit = () => { setSubfolderMax(null); localStorage.removeItem('br_subfolder_height') }
+  // Touch: due dita su/giù sulla zona cartelle o sulla griglia foto spostano il divisore,
+  // come trascinare la maniglia (su = cartelle più basse, foto più alte; giù = il contrario)
+  useEffect(() => {
+    let g = null
+    const avgY = (t) => (t[0].clientY + t[1].clientY) / 2
+    const onStart = (e) => {
+      if (e.touches.length !== 2) { g = null; return }
+      const area = e.target.closest?.('.content-area')
+      const box = subfolderRef.current
+      if (!area || !box || !area.contains(box)) { g = null; return }
+      const handle = area.querySelector('.subfolder-split')
+      g = {
+        y: avgY(e.touches),
+        h: box.getBoundingClientRect().height,
+        areaH: area.getBoundingClientRect().height,
+        handleH: handle ? handle.getBoundingClientRect().height : 0,
+        active: false,
+      }
+    }
+    const onMove = (e) => {
+      if (!g || e.touches.length !== 2) return
+      const dy = avgY(e.touches) - g.y
+      if (!g.active) {
+        if (Math.abs(dy) < 6) return
+        g.active = true
+      }
+      if (e.cancelable) e.preventDefault() // niente scroll né pinch-zoom mentre si regola
+      const max = Math.max(SUBFOLDER_MIN, g.areaH - SUBFOLDER_MIN - g.handleH)
+      setSubfolderMax(Math.round(Math.min(max, Math.max(SUBFOLDER_MIN, g.h + dy))))
+    }
+    const onEnd = (e) => {
+      if (!g || e.touches.length >= 2) return
+      const wasActive = g.active
+      g = null
+      if (wasActive) setSubfolderMax(h => { if (h != null) localStorage.setItem('br_subfolder_height', String(h)); return h })
+    }
+    document.addEventListener('touchstart', onStart, { passive: true })
+    document.addEventListener('touchmove', onMove, { passive: false })
+    document.addEventListener('touchend', onEnd)
+    document.addEventListener('touchcancel', onEnd)
+    return () => {
+      document.removeEventListener('touchstart', onStart)
+      document.removeEventListener('touchmove', onMove)
+      document.removeEventListener('touchend', onEnd)
+      document.removeEventListener('touchcancel', onEnd)
+    }
+  }, [])
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false)
   const breadcrumbRowRef = useRef(null)
   // Percorsi chiesti a Drive quando l'albero non basta (es. dopo un ricaricamento)
