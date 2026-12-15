@@ -4,6 +4,10 @@ import { useEffect, useRef, useState } from 'react'
  * Mini sparatutto 8-bit orizzontale: la navicella sta a sinistra e spara da sola verso destra,
  * gli alieni marciano su e giù e a ogni bordo avanzano verso sinistra.
  * Controlli: dito / mouse sul riquadro (la navicella segue la Y), oppure frecce ↑ ↓ / W S.
+ *
+ * Power-up: ogni POWERUP_EVERY alieni eliminati (ondata = 12) ne cade una capsula che scorre
+ * verso sinistra: la raccogli toccandola con la navicella. Arma per WEAPON_TIME secondi;
+ * con meno di 3 vite a volte è un cuore. Presa la stessa arma, il tempo si allunga.
  */
 
 const W = 160
@@ -54,6 +58,47 @@ function drawNumber(ctx, n, x, y, color) {
 }
 const HEART = ['X.X', 'XXX', '.X.']
 
+// ── Power-up ──
+const POWERUP_EVERY = 10 // ~1 per ondata, ma cade in un punto diverso ogni volta
+const WEAPON_TIME = 10   // secondi
+const WEAPON_EXTEND = 6  // secondi in più se riprendi la stessa arma
+const LETTERS = {
+  D: ['XX.', 'X.X', 'X.X', 'X.X', 'XX.'],
+  S: ['XXX', 'X..', 'XXX', '..X', 'XXX'],
+  L: ['X..', 'X..', 'X..', 'X..', 'XXX'],
+  R: ['XX.', 'X.X', 'XX.', 'X.X', 'X.X'],
+}
+// D = doppio, S = ventaglio, L = laser perforante, R = raffica
+const WEAPONS = {
+  D: { color: '#38bdf8', cooldown: 0.34, max: 6 },
+  S: { color: '#fb923c', cooldown: 0.42, max: 9 },
+  L: { color: '#e879f9', cooldown: 0.5, max: 3 },
+  R: { color: '#facc15', cooldown: 0.14, max: 7 },
+}
+const WEAPON_KEYS = Object.keys(WEAPONS)
+const HEART_BIG = ['.X.X.', 'XXXXX', 'XXXXX', '.XXX.', '..X..']
+
+function pickPowerup(s) {
+  if (s.lives < 3 && Math.random() < 0.25) return 'H'
+  // evita di ridare subito l'arma che hai già (se non è appena scaduta)
+  const pool = WEAPON_KEYS.filter(k => k !== s.weapon)
+  return pool[Math.floor(Math.random() * pool.length)]
+}
+
+function fireVolley(s) {
+  const y = Math.round(s.shipY)
+  const w = s.weapon
+  if (w === 'D') {
+    s.bullets.push({ x: 12, y: y - 2, vy: 0 }, { x: 12, y: y + 2, vy: 0 })
+  } else if (w === 'S') {
+    s.bullets.push({ x: 12, y, vy: 0 }, { x: 12, y, vy: -38 }, { x: 12, y, vy: 38 })
+  } else if (w === 'L') {
+    s.bullets.push({ x: 12, y, vy: 0, laser: true })
+  } else {
+    s.bullets.push({ x: 12, y, vy: 0 })
+  }
+}
+
 function newWave(level) {
   const aliens = []
   const cols = 3
@@ -89,6 +134,11 @@ function initState() {
     frameT: 0,
     over: false,
     flash: 0,
+    kills: 0,
+    weapon: null,      // 'D' | 'S' | 'L' | 'R' | null
+    weaponT: 0,
+    powerups: [],      // capsule in volo { x, y, t, kind }
+    pickupFlash: 0,
     stars: Array.from({ length: 26 }, () => ({ x: Math.random() * W, y: HUD + Math.random() * (H - HUD), s: Math.random() < 0.3 ? 2 : 1 })),
     wave: newWave(0),
   }
@@ -136,14 +186,32 @@ export default function ArcadeInvaders() {
       if (s.invuln > 0) s.invuln -= dt
       if (s.flash > 0) s.flash -= dt
 
+      // arma attiva
+      if (s.weapon) { s.weaponT -= dt; if (s.weaponT <= 0) { s.weapon = null; s.weaponT = 0 } }
+      if (s.pickupFlash > 0) s.pickupFlash -= dt
+
       // fuoco automatico
       s.cooldown -= dt
-      if (s.cooldown <= 0 && s.bullets.length < 3) {
-        s.bullets.push({ x: 12, y: Math.round(s.shipY) })
-        s.cooldown = 0.38
+      const wpn = s.weapon ? WEAPONS[s.weapon] : { cooldown: 0.38, max: 3 }
+      if (s.cooldown <= 0 && s.bullets.length < wpn.max) {
+        fireVolley(s)
+        s.cooldown = wpn.cooldown
       }
-      s.bullets.forEach(b => { b.x += 130 * dt })
-      s.bullets = s.bullets.filter(b => b.x < W)
+      s.bullets.forEach(b => { b.x += (b.laser ? 170 : 130) * dt; b.y += (b.vy || 0) * dt })
+      s.bullets = s.bullets.filter(b => b.x < W && b.y > HUD && b.y < H)
+
+      // capsule power-up: scorrono verso sinistra ondeggiando
+      s.powerups.forEach(p => { p.t += dt; p.x -= 22 * dt; p.y = p.y0 + Math.sin(p.t * 4) * 3 })
+      s.powerups = s.powerups.filter(p => {
+        if (p.x <= 10 && p.x + 7 >= 2 && Math.abs(p.y + 3 - s.shipY) <= 6) {
+          if (p.kind === 'H') s.lives = Math.min(3, s.lives + 1)
+          else if (s.weapon === p.kind) s.weaponT += WEAPON_EXTEND
+          else { s.weapon = p.kind; s.weaponT = WEAPON_TIME }
+          s.pickupFlash = 0.25
+          return false
+        }
+        return p.x > -8
+      })
 
       // formazione aliena
       const wv = s.wave
@@ -178,14 +246,20 @@ export default function ArcadeInvaders() {
 
       // collisioni: proiettili → alieni
       s.bullets = s.bullets.filter(b => {
+        const len = b.laser ? 8 : 3
+        const half = b.laser ? 1 : 0
         for (const a of alive) {
           if (!a.alive) continue
           const ax = wv.ox + a.c * 13
           const ay = wv.oy + a.r * 11
-          if (b.x + 3 >= ax && b.x <= ax + 8 && b.y >= ay && b.y <= ay + 7) {
+          if (b.x + len >= ax && b.x <= ax + 8 && b.y + half >= ay && b.y - half <= ay + 7) {
             a.alive = false
             s.score += 10 * (s.level + 1)
-            return false
+            s.kills += 1
+            if (s.kills % POWERUP_EVERY === 0) {
+              s.powerups.push({ x: ax, y: ay, y0: ay, t: 0, kind: pickPowerup(s) })
+            }
+            if (!b.laser) return false // il laser attraversa tutta la fila
           }
         }
         return true
@@ -225,6 +299,15 @@ export default function ArcadeInvaders() {
       drawNumber(ctx, s.score, 3, 2, '#e5e7eb')
       for (let i = 0; i < s.lives; i++) drawSprite(ctx, HEART, W - 6 - i * 5, 3, '#f87171')
       drawNumber(ctx, s.level + 1, W / 2 - 2, 2, '#4ade80')
+      // arma attiva: lettera + barra del tempo rimasto (lampeggia negli ultimi 2 s)
+      if (s.weapon && !(s.weaponT < 2 && Math.floor(s.weaponT * 8) % 2 === 0)) {
+        const c = WEAPONS[s.weapon].color
+        drawSprite(ctx, LETTERS[s.weapon], W / 2 + 12, 2, c)
+        ctx.fillStyle = '#1c1940'
+        ctx.fillRect(W / 2 + 17, 4, 20, 2)
+        ctx.fillStyle = c
+        ctx.fillRect(W / 2 + 17, 4, Math.max(1, Math.round(20 * Math.min(1, s.weaponT / WEAPON_TIME))), 2)
+      }
 
       // alieni
       const wv = s.wave
@@ -233,15 +316,39 @@ export default function ArcadeInvaders() {
         drawSprite(ctx, ALIENS[a.kind][s.frame], wv.ox + a.c * 13, wv.oy + a.r * 11, ROW_COLORS[a.r % ROW_COLORS.length])
       })
 
+      // capsule power-up (bordo che lampeggia)
+      s.powerups.forEach(p => {
+        const x = Math.round(p.x), y = Math.round(p.y)
+        const blink = Math.floor(p.t * 8) % 2 === 0
+        if (p.kind === 'H') {
+          drawSprite(ctx, HEART_BIG, x + 1, y + 1, blink ? '#f87171' : '#fecaca')
+          return
+        }
+        const c = WEAPONS[p.kind].color
+        ctx.fillStyle = blink ? c : '#ffffff'
+        ctx.fillRect(x + 1, y, 5, 1); ctx.fillRect(x + 1, y + 6, 5, 1)
+        ctx.fillRect(x, y + 1, 1, 5); ctx.fillRect(x + 6, y + 1, 1, 5)
+        drawSprite(ctx, LETTERS[p.kind], x + 2, y + 1, c)
+      })
+
       // proiettili
-      ctx.fillStyle = '#ffffff'
-      s.bullets.forEach(b => ctx.fillRect(Math.round(b.x), Math.round(b.y), 3, 1))
+      s.bullets.forEach(b => {
+        if (b.laser) {
+          ctx.fillStyle = WEAPONS.L.color
+          ctx.fillRect(Math.round(b.x), Math.round(b.y) - 1, 8, 3)
+          ctx.fillStyle = '#ffffff'
+          ctx.fillRect(Math.round(b.x), Math.round(b.y), 8, 1)
+        } else {
+          ctx.fillStyle = s.weapon ? WEAPONS[s.weapon].color : '#ffffff'
+          ctx.fillRect(Math.round(b.x), Math.round(b.y), 3, 1)
+        }
+      })
       ctx.fillStyle = '#f87171'
       s.enemyBullets.forEach(b => ctx.fillRect(Math.round(b.x), Math.round(b.y), 2, 2))
 
       // navicella (lampeggia se appena colpita)
       if (!(s.invuln > 0 && Math.floor(s.invuln * 10) % 2 === 0)) {
-        drawSprite(ctx, SHIP, 2, s.shipY - 3.5, SHIP_COLOR)
+        drawSprite(ctx, SHIP, 2, s.shipY - 3.5, s.pickupFlash > 0 ? '#ffffff' : (s.weapon ? WEAPONS[s.weapon].color : SHIP_COLOR))
       }
 
       if (s.over) {
