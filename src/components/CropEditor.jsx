@@ -21,6 +21,8 @@ export const RATIOS = [
 
 // Visual handle sizes in CSS pixels (not canvas pixels)
 export const HANDLE_CSS = 18   // corner square size
+// margine invisibile attorno al quadratino: più largo su touch
+const HANDLE_PAD = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? 12 : 4
 export const HANDLE_HIT = 28   // corner hit zone
 export const MOVE_R_CSS = 32   // center circle radius
 
@@ -209,6 +211,7 @@ const CropEditor = forwardRef(function CropEditor({ photo, maxWidth = 1100, maxH
   // Expose for overlay drag handlers
   const startDrag = useCallback((type, handle, e) => {
     e.preventDefault()
+    e.stopPropagation()
     const { x, y } = getCanvasXY(e)
     const r = rectRef.current
     dragState.current = { type, handle: handle || type, startX: x, startY: y, origRect: { ...r } }
@@ -301,12 +304,16 @@ const CropEditor = forwardRef(function CropEditor({ photo, maxWidth = 1100, maxH
 
   const onMouseUp = useCallback(() => { dragState.current = null }, [])
 
+  // Eventi pointer: stesso codice per mouse, dito e penna (su touch prima non si poteva trascinare)
   useEffect(() => {
-    window.addEventListener('mousemove', onMouseMove)
-    window.addEventListener('mouseup', onMouseUp)
+    const move = (e) => { if (dragState.current) { e.preventDefault(); onMouseMove(e) } }
+    window.addEventListener('pointermove', move, { passive: false })
+    window.addEventListener('pointerup', onMouseUp)
+    window.addEventListener('pointercancel', onMouseUp)
     return () => {
-      window.removeEventListener('mousemove', onMouseMove)
-      window.removeEventListener('mouseup', onMouseUp)
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', onMouseUp)
+      window.removeEventListener('pointercancel', onMouseUp)
     }
   }, [onMouseMove, onMouseUp])
 
@@ -381,11 +388,11 @@ const CropEditor = forwardRef(function CropEditor({ photo, maxWidth = 1100, maxH
         ) : !imgLoaded ? (
           <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>Caricamento...</div>
         ) : (
-          <div ref={wrapRef} style={{ position: 'relative', display: 'inline-block', lineHeight: 0 }}>
+          <div ref={wrapRef} style={{ position: 'relative', display: 'inline-block', lineHeight: 0, touchAction: 'none', WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}>
             <canvas
               ref={canvasRef}
-              style={{ display: 'block', maxWidth: '100%', maxHeight: compact ? '100%' : '68vh', cursor: 'crosshair', userSelect: 'none' }}
-              onMouseDown={onCanvasMouseDown}
+              style={{ display: 'block', maxWidth: '100%', maxHeight: compact ? '100%' : '68vh', cursor: 'crosshair', userSelect: 'none', touchAction: 'none' }}
+              onPointerDown={onCanvasMouseDown}
             />
 
             {/* HTML overlay handles — positioned in CSS pixels */}
@@ -406,27 +413,34 @@ const CropEditor = forwardRef(function CropEditor({ photo, maxWidth = 1100, maxH
                   { id: 'bm', left: cssRect.left + cssRect.width/2 - HANDLE_CSS/2, top: cssRect.top + cssRect.height - HANDLE_CSS/2 },
                   { id: 'br', left: cssRect.left + cssRect.width - HANDLE_CSS/2, top: cssRect.top + cssRect.height - HANDLE_CSS/2 },
                 ]).map(({ id, left, top }) => (
+                  // area di presa più grande del quadratino (comoda col dito), quadratino visibile al centro
                   <div
                     key={id}
-                    onMouseDown={e => startDrag('handle', id, e)}
+                    onPointerDown={e => startDrag('handle', id, e)}
                     style={{
                       position: 'absolute',
-                      left, top,
+                      left: left - HANDLE_PAD, top: top - HANDLE_PAD,
+                      width: HANDLE_CSS + HANDLE_PAD * 2, height: HANDLE_CSS + HANDLE_PAD * 2,
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      cursor: getCursor(id),
+                      zIndex: 11,
+                      touchAction: 'none',
+                    }}
+                  >
+                    <div style={{
                       width: HANDLE_CSS, height: HANDLE_CSS,
                       background: 'white',
                       border: '2px solid rgba(0,0,0,0.4)',
                       borderRadius: 3,
                       boxShadow: '0 1px 4px rgba(0,0,0,0.5)',
-                      cursor: getCursor(id),
-                      zIndex: 10,
-                      touchAction: 'none',
-                    }}
-                  />
+                      pointerEvents: 'none',
+                    }} />
+                  </div>
                 ))}
 
                 {activeRatio && (
                   <div
-                    onMouseDown={e => startDrag('move', 'move', e)}
+                    onPointerDown={e => startDrag('move', 'move', e)}
                     style={{
                       position: 'absolute',
                       left: cssRect.left + cssRect.width/2 - MOVE_R_CSS,
@@ -442,6 +456,7 @@ const CropEditor = forwardRef(function CropEditor({ photo, maxWidth = 1100, maxH
                       fontSize: MOVE_R_CSS * 0.8,
                       color: 'white',
                       userSelect: 'none',
+                      touchAction: 'none',
                     }}
                   >
                     ⠿
