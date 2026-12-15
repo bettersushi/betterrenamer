@@ -892,22 +892,33 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   const [showColumnMenu, setShowColumnMenu] = useState(false)
   const columnMenuHoverTimer = useRef(null)
 
-  const [folderFileCounts, setFolderFileCounts] = useState({})
+  // Conteggi per cartella (solo il primo livello): totale file, foto, video+GIF.
+  // Calcolati per le sottocartelle mostrate, 6 richieste alla volta, e tenuti in memoria.
+  const [folderFileCounts, setFolderFileCounts] = useState({}) // id -> { total, photos, videos } | null
   const fetchedFolderCountIds = useRef(new Set())
   useEffect(() => {
-    if (thumbSize !== 'list') return
     const toFetch = currentSubfolders.filter(f => !fetchedFolderCountIds.current.has(f.id))
+    if (!toFetch.length) return
     toFetch.forEach(f => fetchedFolderCountIds.current.add(f.id))
-    toFetch.forEach(async (f) => {
-      try {
-        const data = await listFiles(auth.accessToken, f.id)
-        const count = (data.files || []).filter(x => x.mimeType !== 'application/vnd.google-apps.folder').length
-        setFolderFileCounts(c => ({ ...c, [f.id]: count }))
-      } catch {
-        setFolderFileCounts(c => ({ ...c, [f.id]: null }))
+    const queue = [...toFetch]
+    const worker = async () => {
+      while (queue.length) {
+        const f = queue.shift()
+        try {
+          const data = await listFiles(auth.accessToken, f.id)
+          const files = (data.files || []).filter(x => x.mimeType !== 'application/vnd.google-apps.folder')
+          const isGif = x => x.mimeType === 'image/gif' || /\.gif$/i.test(x.name || '')
+          const videos = files.filter(x => (x.mimeType || '').startsWith('video/') || isGif(x)).length
+          const photos = files.filter(x => (x.mimeType || '').startsWith('image/') && !isGif(x)).length
+          setFolderFileCounts(c => ({ ...c, [f.id]: { total: files.length, photos, videos } }))
+        } catch {
+          fetchedFolderCountIds.current.delete(f.id) // riprova alla prossima apertura
+          setFolderFileCounts(c => ({ ...c, [f.id]: null }))
+        }
       }
-    })
-  }, [thumbSize, currentSubfolders, auth.accessToken])
+    }
+    for (let i = 0; i < 6; i++) worker()
+  }, [currentSubfolders, auth.accessToken])
 
   const handleColumnResizeStart = useCallback((e, col) => {
     e.preventDefault()
@@ -2562,12 +2573,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                         </div>
                         {listColumnsVisible.size && (
                           <div className="list-cell list-cell-size" style={{ width: columnWidth(LIST_COLUMNS[2]), display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
-                            {typeof folderFileCounts[f.id] === 'number' ? (
-                              <>
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.6, flexShrink: 0 }}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-                                {folderFileCounts[f.id]}
-                              </>
-                            ) : '—'}
+                            {folderFileCounts[f.id] ? <FolderMediaCounts c={folderFileCounts[f.id]} inline /> : '—'}
                           </div>
                         )}
                         {listColumnsVisible.ext && (
@@ -2602,6 +2608,7 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                             </span>
                           )
                         })()}
+                        {folderFileCounts[f.id] && <FolderMediaCounts c={folderFileCounts[f.id]} />}
                         <div
                           className="subfolder-preview-trigger"
                           title="Anteprime"
@@ -3694,5 +3701,26 @@ function TreeNodeFull({ folder, depth, glitch = false, enterIndex = null, siblin
       ))}
 
     </div>
+  )
+}
+
+// Conteggio minuscolo foto / video+GIF di una cartella (angolo in alto a destra della card)
+function FolderMediaCounts({ c, inline = false }) {
+  if (!c || (!c.photos && !c.videos)) return inline ? <span className="fmc fmc-inline fmc-empty">0</span> : null
+  return (
+    <span className={`fmc${inline ? ' fmc-inline' : ''}`} title={`${c.photos} foto · ${c.videos} video/GIF`}>
+      {c.photos > 0 && (
+        <span className="fmc-item">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="2" width="10" height="8" rx="1.2" /><polyline points="1.8 9 4.6 6.2 6.4 8 8 6.6 10.2 8.8" /></svg>
+          {c.photos}
+        </span>
+      )}
+      {c.videos > 0 && (
+        <span className="fmc-item">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="2" width="10" height="8" rx="1.2" /><path d="M5 4.4v3.2L7.6 6z" fill="currentColor" stroke="none" /></svg>
+          {c.videos}
+        </span>
+      )}
+    </span>
   )
 }

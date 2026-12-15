@@ -2080,3 +2080,37 @@
   contain-intrinsic-size: auto 44px;
 }
 .list-row-folder { contain-intrinsic-size: auto 52px; }
+
+/* Conteggio foto / video+GIF nelle card cartella: minuscolo, monospace, in alto a destra */
+.fmc {
+  position: absolute;
+  top: 3px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 8.5px;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--text-muted);
+  opacity: 0.85;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+.fmc-inline { position: static; font-size: 10px; gap: 7px; }
+.fmc-empty { opacity: 0.5; }
+.fmc-item { display: inline-flex; align-items: center; gap: 2px; }
+.fmc svg {
+  width: 8px;
+  height: 8px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+.fmc-inline svg { width: 10px; height: 10px; }
+/* quando compaiono occhio e menu (hover) il conteggio si toglie di mezzo */
+.subfolder-grid .subfolder-grid-item:hover .fmc { opacity: 0; }
