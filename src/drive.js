@@ -396,3 +396,53 @@ export const listSubfolders = async (accessToken, parentId) => {
   return (await res.json()).files || []
 }
 
+
+/**
+ * Conta foto e video/GIF dentro più cartelle, includendo le sottocartelle fino a maxDepth livelli.
+ * Visita per livelli: a ogni livello una sola query per gruppi di 40 cartelle
+ * ("'a' in parents or 'b' in parents ..."), e ogni file viene attribuito alla cartella di partenza.
+ * Ritorna { [rootId]: { total, photos, videos, deep } } (deep = c'erano livelli oltre maxDepth).
+ */
+export const countMediaRecursive = async (accessToken, rootIds, maxDepth = 3) => {
+  const FOLDER = 'application/vnd.google-apps.folder'
+  const isGif = f => f.mimeType === 'image/gif' || /\.gif$/i.test(f.name || '')
+  const result = {}
+  const owner = {} // cartella → cartella di partenza
+  rootIds.forEach(id => { owner[id] = id; result[id] = { total: 0, photos: 0, videos: 0, deep: false } })
+  let frontier = [...rootIds]
+  for (let depth = 0; depth <= maxDepth && frontier.length; depth++) {
+    const next = []
+    for (let i = 0; i < frontier.length; i += 40) {
+      const chunk = frontier.slice(i, i + 40)
+      const q = `(${chunk.map(id => `'${id}' in parents`).join(' or ')}) and trashed = false`
+      let pageToken
+      do {
+        const params = new URLSearchParams({
+          q, pageSize: '1000', fields: 'nextPageToken,files(id,name,mimeType,parents)',
+          supportsAllDrives: 'true', includeItemsFromAllDrives: 'true',
+        })
+        if (pageToken) params.set('pageToken', pageToken)
+        const res = await fetch(`https://www.googleapis.com/drive/v3/files?${params}`, { headers: { Authorization: `Bearer ${accessToken}` } })
+        if (!res.ok) throw Object.assign(new Error('Conteggio cartelle fallito'), { status: res.status })
+        const data = await res.json()
+        for (const f of data.files || []) {
+          const parent = (f.parents || []).find(p => owner[p])
+          if (!parent) continue
+          const root = owner[parent]
+          if (f.mimeType === FOLDER) {
+            if (depth === maxDepth) { result[root].deep = true; continue }
+            if (!owner[f.id]) { owner[f.id] = root; next.push(f.id) }
+            continue
+          }
+          const r = result[root]
+          r.total++
+          if ((f.mimeType || '').startsWith('video/') || isGif(f)) r.videos++
+          else if ((f.mimeType || '').startsWith('image/')) r.photos++
+        }
+        pageToken = data.nextPageToken
+      } while (pageToken)
+    }
+    frontier = next
+  }
+  return result
+}

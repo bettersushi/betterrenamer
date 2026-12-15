@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { staggerContainer, fadeItem, staggerContainerFast, slideFadeItem } from '../motionVariants'
-import { getFolderParentInfo, brThumbUrl, listFiles, searchFilesGlobal, listFilesRecursive, updateFileContent, getFileMetadata, patchFileMetadata, trashFile, restoreFile, copyFile, moveFile, renameFile, createFolder, fetchFolderTooltipItems } from '../drive'
+import { getFolderParentInfo, brThumbUrl, listFiles, searchFilesGlobal, listFilesRecursive, updateFileContent, getFileMetadata, patchFileMetadata, trashFile, restoreFile, copyFile, moveFile, renameFile, createFolder, fetchFolderTooltipItems, countMediaRecursive } from '../drive'
 import QuickLookModal from '../components/QuickLookModal'
 import PalettePicker from '../components/PalettePicker'
 import UserMenu from '../components/UserMenu'
@@ -917,32 +917,27 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
   const [showColumnMenu, setShowColumnMenu] = useState(false)
   const columnMenuHoverTimer = useRef(null)
 
-  // Conteggi per cartella (solo il primo livello): totale file, foto, video+GIF.
-  // Calcolati per le sottocartelle mostrate, 6 richieste alla volta, e tenuti in memoria.
-  const [folderFileCounts, setFolderFileCounts] = useState({}) // id -> { total, photos, videos } | null
+  // Conteggi per cartella: totale file, foto, video+GIF, comprese le sottocartelle fino a 3 livelli.
+  // Le sottocartelle mostrate si contano insieme (poche query per livello) e i risultati restano in memoria.
+  const [folderFileCounts, setFolderFileCounts] = useState({}) // id -> { total, photos, videos, deep } | null
   const fetchedFolderCountIds = useRef(new Set())
   useEffect(() => {
-    const toFetch = currentSubfolders.filter(f => !fetchedFolderCountIds.current.has(f.id))
+    const toFetch = currentSubfolders.filter(f => !fetchedFolderCountIds.current.has(f.id)).map(f => f.id)
     if (!toFetch.length) return
-    toFetch.forEach(f => fetchedFolderCountIds.current.add(f.id))
-    const queue = [...toFetch]
-    const worker = async () => {
-      while (queue.length) {
-        const f = queue.shift()
+    toFetch.forEach(id => fetchedFolderCountIds.current.add(id))
+    // niente annullamento: i risultati arrivati dopo un cambio cartella restano utili (cache)
+    ;(async () => {
+      // a gruppi di 12 cartelle, così i primi numeri arrivano presto anche in cartelle molto piene
+      for (let i = 0; i < toFetch.length; i += 12) {
+        const ids = toFetch.slice(i, i + 12)
         try {
-          const data = await listFiles(auth.accessToken, f.id)
-          const files = (data.files || []).filter(x => x.mimeType !== 'application/vnd.google-apps.folder')
-          const isGif = x => x.mimeType === 'image/gif' || /\.gif$/i.test(x.name || '')
-          const videos = files.filter(x => (x.mimeType || '').startsWith('video/') || isGif(x)).length
-          const photos = files.filter(x => (x.mimeType || '').startsWith('image/') && !isGif(x)).length
-          setFolderFileCounts(c => ({ ...c, [f.id]: { total: files.length, photos, videos } }))
+          const counts = await countMediaRecursive(auth.accessToken, ids, 3)
+          setFolderFileCounts(c => ({ ...c, ...counts }))
         } catch {
-          fetchedFolderCountIds.current.delete(f.id) // riprova alla prossima apertura
-          setFolderFileCounts(c => ({ ...c, [f.id]: null }))
+          ids.forEach(id => fetchedFolderCountIds.current.delete(id)) // riprova alla prossima apertura
         }
       }
-    }
-    for (let i = 0; i < 6; i++) worker()
+    })()
   }, [currentSubfolders, auth.accessToken])
 
   const handleColumnResizeStart = useCallback((e, col) => {
