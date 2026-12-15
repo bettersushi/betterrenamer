@@ -287,7 +287,13 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
     setPreview([])
     setPreviewFolder(null)
     setCheckedFolders(new Set())
+    if (start === true) closeAfterStart()
   }
+
+  // Dentro il dialog Better Renamer: avviata la coda, il dialog si chiude (la coda continua nel pannello)
+  const closeAfterStart = () => { if (embedded && onClose) onClose() }
+  const startJobAndClose = (id) => { startJob(id); closeAfterStart() }
+  const startAllAndClose = () => { startAll(); closeAfterStart() }
 
   const loadFolder = async (folderId, token) => {
     if (folderId === 'multi') return // id sintetico della selezione multi-cartella, non una vera cartella Drive
@@ -1065,7 +1071,7 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
               {queuedJobs.length > 0 && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                   <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>In coda ({queuedJobs.length})</span>
-                  <button onClick={startAll} className="btn-avvia-tutto">
+                  <button onClick={startAllAndClose} className="btn-avvia-tutto">
                     <IconPlay /> Avvia tutto
                   </button>
                 </div>
@@ -1079,7 +1085,7 @@ export default function DashboardPage({ auth, onLogout, isDark, onToggleTheme, c
                       <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginLeft: '8px' }}>{job.progress.total} file</span>
                     </div>
                     <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexShrink: 0 }}>
-                      <button onClick={() => startJob(job.id)} className="btn-primary" style={{ fontSize: '11px', padding: '3px 9px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <button onClick={() => startJobAndClose(job.id)} className="btn-primary" style={{ fontSize: '11px', padding: '3px 9px', display: 'flex', alignItems: 'center', gap: '4px' }}>
                         <IconPlay /> Avvia
                       </button>
                       <button onClick={() => removeQueued(job.id)} className="btn-secondary" style={{ fontSize: '11px', padding: '3px 6px', color: 'var(--danger)' }} title="Rimuovi">
