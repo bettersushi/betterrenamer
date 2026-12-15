@@ -165,18 +165,20 @@ const canView = it => !!it?.id && (!!it.thumb || isVid(it) || isGifItem(it))
 // Drive: thumbnailLink termina con =s220 → stessa immagine a 2000px; altri URL invariati
 const bigThumb = it => it?.thumb ? (/=s\d+$/.test(it.thumb) ? it.thumb.replace(/=s\d+$/, '=s2000') : it.thumb) : null
 const bigSrc = (it, accessToken) => isGifItem(it) ? driveMediaUrl(it.id, accessToken, 'image') : bigThumb(it)
+// Per lo zoom: la stessa anteprima Drive a 4000px (se l'originale è più piccolo, Google dà quello)
+const zoomSrc = it => it?.thumb && /=s\d+$/.test(it.thumb) && !isGifItem(it) ? it.thumb.replace(/=s\d+$/, '=s4000') : null
 
-const ZOOM = 2
+const ZOOM = 2.5
 const SIDE = 0.3          // fascia sinistra/destra (30% della larghezza) = foto precedente/successiva
 const DOUBLE_MS = 300
 const SWIPE_X = 60
 
 // Foto/GIF/video a tutto schermo sopra il modale.
 //  • clic/tocco sul 30% sinistro o destro → foto precedente/successiva (anche ← → e swipe laterale)
-//  • doppio clic/tocco nella fascia centrale → zoom 2× nel punto toccato (anche oltre lo schermo),
+//  • doppio clic/tocco nella fascia centrale → zoom 2,5× nel punto toccato (anche oltre lo schermo),
 //    poi si trascina per spostarsi; altro doppio clic → torna 1×
 //  • ✕ in alto a destra o swipe verso il basso → chiude
-function PhotoViewer({ items, index, onIndex, accessToken, onClose }) {
+export function PhotoViewer({ items, index, onIndex, accessToken, onClose }) {
   const item = items[index]
   const video = isVid(item)
   const hasPrev = index > 0
@@ -189,13 +191,27 @@ function PhotoViewer({ items, index, onIndex, accessToken, onClose }) {
   const [loaded, setLoaded] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [zoom, setZoom] = useState(null) // { tx, ty } quando zoomato
+  const [hiRes, setHiRes] = useState(null) // anteprima 4000px, caricata al primo zoom
   const gesture = useRef(null) // { x, y, axis, tx0, ty0 }
   const lastTap = useRef(null)
   const moved = useRef(false)
   const CLOSE_AT = 110
 
   // cambio foto: si riparte da 1×, senza spostamenti
-  useEffect(() => { setLoaded(false); setZoom(null); setDx(0); setDy(0) }, [index])
+  useEffect(() => { setLoaded(false); setZoom(null); setHiRes(null); setDx(0); setDy(0) }, [index])
+
+  // zoomando, carica la versione più nitida e la sostituisce appena pronta (stesso riquadro a schermo)
+  useEffect(() => {
+    if (!zoom || hiRes) return
+    const src = zoomSrc(item)
+    if (!src) return
+    let alive = true
+    const im = new Image()
+    im.referrerPolicy = 'no-referrer'
+    im.onload = () => { if (alive) setHiRes(src) }
+    im.src = src
+    return () => { alive = false }
+  }, [zoom, hiRes, item])
 
   // precarica le vicine
   useEffect(() => {
@@ -332,6 +348,7 @@ function PhotoViewer({ items, index, onIndex, accessToken, onClose }) {
       className={`fpm-viewer${zoom ? ' zoomed' : ''}`}
       style={{ background: `rgba(0,0,0,${0.92 * fade})`, transition: dragging ? 'none' : 'background 0.24s ease' }}
       onClick={onClick}
+      onDoubleClick={e => e.preventDefault()}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -364,7 +381,7 @@ function PhotoViewer({ items, index, onIndex, accessToken, onClose }) {
               key={item.id}
               ref={imgRef}
               className="fpm-viewer-img"
-              src={big}
+              src={hiRes || big}
               alt={item.name}
               referrerPolicy="no-referrer"
               onLoad={() => setLoaded(true)}

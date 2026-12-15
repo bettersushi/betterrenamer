@@ -40,8 +40,13 @@ export function installTouchGestures() {
       clientX: x, clientY: y, screenX: x, screenY: y, button: 2,
     })
     target.dispatchEvent(ev)
-    if (ev.defaultPrevented) navigator.vibrate?.(12)
-    suppressClickUntil = Date.now() + 500
+    // il click del secondo tocco si blocca solo se un menu si è aperto davvero:
+    // altrimenti resta libero (es. doppio tocco per lo zoom nel visore foto)
+    if (ev.defaultPrevented) {
+      navigator.vibrate?.(12)
+      suppressClickUntil = Date.now() + 500
+    }
+    return ev.defaultPrevented
   }
 
   const fireClick = (target, x, y) => {
