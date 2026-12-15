@@ -2235,21 +2235,6 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                   <line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/>
                 </svg>
               </button>
-              {!isMobile && <>
-              <div style={{ width: 1, height: 22, background: 'var(--border)', margin: '0 6px', alignSelf: 'center' }} />
-              <button
-                onClick={openBetterRenamerFromToolbar}
-                className="thumb-size-btn"
-                title="Better Renamer"
-                style={{ border: '1px solid color-mix(in srgb, var(--danger) 55%, transparent)', boxShadow: '0 0 6px 1px color-mix(in srgb, var(--danger) 30%, transparent)' }}
-              >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M15 4V2m0 18v-2M8 12H2m18 0h-2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
-                  <circle cx="12" cy="12" r="3"/>
-                </svg>
-              </button>
-              <div style={{ width: 1, height: 22, background: 'var(--border)', margin: '0 6px', alignSelf: 'center' }} />
-              </>}
               <input
                 ref={uploadInputRef}
                 type="file"
@@ -2258,16 +2243,6 @@ export default function SearchPage({ auth, onLogout, isDark, onToggleTheme, colo
                 style={{ display: 'none' }}
                 onChange={e => { enqueueUploads(e.target.files); e.target.value = '' }}
               />
-              {!isMobile && <button
-                onClick={() => uploadInputRef.current?.click()}
-                className="thumb-size-btn"
-                title="Carica file"
-                style={{ border: '1px solid color-mix(in srgb, var(--primary) 55%, transparent)', boxShadow: '0 0 6px 1px color-mix(in srgb, var(--primary) 30%, transparent)' }}
-              >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
-                </svg>
-              </button>}
               {checkedTreeFolders.size > 0 && !isMobile && (
                 <span style={{ fontSize: 11, color: 'var(--select)', fontWeight: 700, marginLeft: 2, whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 4 }}>
                   {checkedTreeFolders.size} cartell{checkedTreeFolders.size === 1 ? 'a' : 'e'} sel.
